@@ -27,9 +27,18 @@ namespace {
         "1. 10 Tickets (GHS 50.00)\n"
         "2. 5 Tickets (GHS 25.00)\n"
         "3. 2 Tickets (GHS 10.00)\n"
-        "0. Back";
+        "0. Back\n"
+        "00. Main Menu";
 
-    constexpr const char *kOptionMenu = "Select Option for Weekly Chop Money:\n1. Chop Money GHS 10\n0. Back";
+    constexpr const char *kOptionMenu = "Select Option for Weekly Chop Money:\n1. Chop Money GHS 10\n0. Back\n00. Main Menu";
+
+    constexpr const char *kMainMenu =
+        "Welcome to Chop Money Raffle\n"
+        "1. Buy Tickets\n"
+        "2. My Tickets\n"
+        "3. Upcoming Raffles\n"
+        "4. Account\n"
+        "5. Help and Support";
 
     /// The live `get-groups` payload: the "1 Ticket" package is isActive=false.
     json groupsPayload() {
@@ -59,8 +68,13 @@ namespace {
         fixture.transport->jsonResponse(kOptionsUrl, json::parse(R"({
             "success": true, "message": "", "result": {"data": [{"id":"opt-1","name":"Chop Money GHS 10"}]}})"));
         fixture.transport->jsonResponse(kGroupsUrl, groups);
+        fixture.transport->jsonResponse("GET https://nsaa-api.rhyoliteprime.com/api/v1/raffle/get-weekly",
+            json::parse(R"({"success": true, "message": "", "result": [{"id":"raffle-9","name":"Friday Draw"}]})"));
         fixture.transport->jsonResponse(kBuyUrl, json::parse(R"({
             "success": true, "message": "Authorize the payment on your phone to complete your purchase."})"));
+        fixture.transport->jsonResponse("POST https://nsaa-api.rhyoliteprime.com/api/v1/customers/get-ticket-summary",
+            json::parse(R"({"success": true, "message": "", "result": {"data": [
+                {"raffleId":"raffle-1","raffleName":"Weekly Chop Money","ticketAlias":"CM-001","quantity":2}]}})"));
     }
 
     /// Walks main menu → Buy Tickets → raffle → raffle option and returns the
@@ -126,4 +140,75 @@ TEST_CASE("chop money raffle: no active package falls through to the unavailable
     REQUIRE(outcome.status == "terminated");
     CHECK(outcome.output.value("action", "") == "get_ticket_groups");
     CHECK(outcome.output.value("message", "") == "No ticket packages are available at the moment. Please check back later.");
+}
+
+TEST_CASE("chop money raffle: every screen but the main menu offers 00 back to the main menu",
+          "[examples][chop-money]") {
+    testing::Fixture fixture;
+    scriptUpstream(fixture, groupsPayload());
+    auto vm = fixture.machine();
+    const auto blueprint = loadRaffleBlueprint();
+
+    struct Screen {
+        std::string id;
+        std::vector<std::string> path;      // answers that walk there from the main menu
+    };
+    const std::vector<Screen> screens = {
+        {"main_menu",       {}},
+        {"menu_raffles",    {"1"}},
+        {"menu_options",    {"1", "1"}},
+        {"menu_groups",     {"1", "1", "1"}},
+        {"my_tickets",      {"2"}},
+        {"menu_tickets",    {"2", "1234"}},
+        {"menu_weekly",     {"3"}},
+        {"menu_account",    {"4"}},
+        {"account_old_pin", {"4", "3"}},
+        {"account_new_pin", {"4", "3", "1234"}},
+    };
+
+    for (const auto &screen : screens) {
+        DYNAMIC_SECTION(screen.id) {
+            auto outcome = vm->runBlueprint(blueprint, {{"msisdn", "0242602262"}});
+            for (const auto &answer : screen.path) {
+                REQUIRE(outcome.status == "awaiting_input");
+                outcome = vm->resumeSession(outcome.session_id, answer);
+            }
+            REQUIRE(outcome.status == "awaiting_input");
+            REQUIRE(outcome.cursor == screen.id);
+            const std::string message = outcome.prompt.value("message", std::string());
+
+            if (screen.id == "main_menu") {
+                CHECK(message == kMainMenu);                                   // no escape hatch needed here
+                CHECK(message.find("00. Main Menu") == std::string::npos);
+            } else {
+                const std::string option = "\n00. Main Menu";
+                REQUIRE(message.size() > option.size());
+                CHECK(message.compare(message.size() - option.size(), option.size(), option) == 0);
+
+                const auto home = vm->resumeSession(outcome.session_id, "00");
+                REQUIRE(home.status == "awaiting_input");
+                CHECK(home.cursor == "main_menu");                             // main menu is (re)initialised
+                CHECK(home.prompt.value("message", std::string()) == kMainMenu);
+
+                const auto routed = vm->resumeSession(home.session_id, "5");   // and is fully usable again
+                CHECK(routed.status == "terminated");
+                CHECK(routed.output.value("action", "") == "help_support");
+            }
+        }
+    }
+}
+
+TEST_CASE("chop money raffle: 00 on an out-of-range entry is not mistaken for 0 (Back)",
+          "[examples][chop-money]") {
+    testing::Fixture fixture;
+    scriptUpstream(fixture, groupsPayload());
+    auto vm = fixture.machine();
+
+    const auto parked = chooseRaffleOption(*vm, loadRaffleBlueprint());
+    REQUIRE(parked.cursor == "menu_groups");
+
+    const auto home = vm->resumeSession(parked.session_id, "00");
+    REQUIRE(home.status == "awaiting_input");
+    CHECK(home.cursor == "main_menu");
+    CHECK(home.prompt.value("message", std::string()) == kMainMenu);
 }

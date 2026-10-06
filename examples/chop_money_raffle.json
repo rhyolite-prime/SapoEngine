@@ -71,18 +71,26 @@
     },
     {
       "id": "menu_raffles",
-      "next": "check_raffles_back",
+      "next": "check_raffles_main_menu",
       "type": "action",
       "label": "Active Raffle Selection Menu",
       "capability": "",
       "await_input": true,
       "prompt_config": {
-        "message": "${'Buy Tickets\nSelect Raffle:\n' + join(map(raffle_list, (index + 1) + '. ' + item.name), '\n') + '\n0. Back'}",
+        "message": "${'Buy Tickets\nSelect Raffle:\n' + join(map(raffle_list, (index + 1) + '. ' + item.name), '\n') + '\n0. Back' + '\\n00. Main Menu'}",
         "timeout": "2m",
-        "input_validation": "matches(input, '^[0-9]$')",
+        "input_validation": "matches(input, '^(00|[0-9])$')",
         "interaction_type": "menu"
       },
       "input_variable": "raffle_choice"
+    },
+    {
+      "id": "check_raffles_main_menu",
+      "else": "check_raffles_back",
+      "then": "main_menu",
+      "type": "if",
+      "label": "Check if User entered 00 for Main Menu",
+      "condition": "to_string(raffle_choice) == '00'"
     },
     {
       "id": "check_raffles_back",
@@ -152,18 +160,26 @@
     },
     {
       "id": "menu_options",
-      "next": "check_options_back",
+      "next": "check_options_main_menu",
       "type": "action",
       "label": "Raffle Option Selection Menu",
       "capability": "",
       "await_input": true,
       "prompt_config": {
-        "message": "${'Select Option for ' + raffle_name + ':\n' + join(map(option_list, (index + 1) + '. ' + item.name), '\n') + '\n0. Back'}",
+        "message": "${'Select Option for ' + raffle_name + ':\n' + join(map(option_list, (index + 1) + '. ' + item.name), '\n') + '\n0. Back' + '\\n00. Main Menu'}",
         "timeout": "2m",
-        "input_validation": "matches(input, '^[0-9]$')",
+        "input_validation": "matches(input, '^(00|[0-9])$')",
         "interaction_type": "menu"
       },
       "input_variable": "option_choice"
+    },
+    {
+      "id": "check_options_main_menu",
+      "else": "check_options_back",
+      "then": "main_menu",
+      "type": "if",
+      "label": "Check if User entered 00 for Main Menu",
+      "condition": "to_string(option_choice) == '00'"
     },
     {
       "id": "check_options_back",
@@ -264,18 +280,26 @@
     },
     {
       "id": "menu_groups",
-      "next": "check_groups_back",
+      "next": "check_groups_main_menu",
       "type": "action",
       "label": "Ticket Group Selection Menu",
       "capability": "",
       "await_input": true,
       "prompt_config": {
-        "message": "${'Select Tickets:\n' + join(map(ticket_group_list, (index + 1) + '. ' + item.name + ' (GHS ' + item.totalPrice + ')'), '\n') + '\n0. Back'}",
+        "message": "${'Select Tickets:\n' + join(map(ticket_group_list, (index + 1) + '. ' + item.name + ' (GHS ' + item.totalPrice + ')'), '\n') + '\n0. Back' + '\\n00. Main Menu'}",
         "timeout": "2m",
-        "input_validation": "matches(input, '^[0-9]$')",
+        "input_validation": "matches(input, '^(00|[0-9])$')",
         "interaction_type": "menu"
       },
       "input_variable": "group_choice"
+    },
+    {
+      "id": "check_groups_main_menu",
+      "else": "check_groups_back",
+      "then": "main_menu",
+      "type": "if",
+      "label": "Check if User entered 00 for Main Menu",
+      "condition": "to_string(group_choice) == '00'"
     },
     {
       "id": "check_groups_back",
@@ -470,18 +494,26 @@
     },
     {
       "id": "my_tickets",
-      "next": "set_tickets_context",
+      "next": "check_my_tickets_main_menu",
       "type": "action",
       "label": "My Tickets PIN Authorization",
       "capability": "",
       "await_input": true,
       "prompt_config": {
-        "message": "My Tickets\nEnter 4-digit PIN:",
+        "message": "My Tickets\nEnter 4-digit PIN:\n00. Main Menu",
         "timeout": "2m",
-        "input_validation": "matches(input, '^[0-9]{4}$')",
+        "input_validation": "matches(input, '^(00|[0-9]{4})$')",
         "interaction_type": "pin"
       },
       "input_variable": "user_pin"
+    },
+    {
+      "id": "check_my_tickets_main_menu",
+      "else": "set_tickets_context",
+      "then": "main_menu",
+      "type": "if",
+      "label": "Check if User entered 00 for Main Menu",
+      "condition": "to_string(user_pin) == '00'"
     },
     {
       "id": "set_tickets_context",
@@ -539,18 +571,26 @@
     },
     {
       "id": "menu_tickets",
-      "next": "check_tickets_back",
+      "next": "check_tickets_main_menu",
       "type": "action",
       "label": "My Tickets Selection Menu",
       "capability": "",
       "await_input": true,
       "prompt_config": {
-        "message": "${'My Tickets:\n' + join(map(ticket_list, (index + 1) + '. ' + item.ticketAlias + ' - ' + item.raffleName + ' (' + item.quantity + ' Tickets)'), '\n') + '\n0. Back'}",
+        "message": "${'My Tickets:\n' + join(map(ticket_list, (index + 1) + '. ' + item.ticketAlias + ' - ' + item.raffleName + ' (' + item.quantity + ' Tickets)'), '\n') + '\n0. Back' + '\\n00. Main Menu'}",
         "timeout": "2m",
-        "input_validation": "matches(input, '^[0-9]$')",
+        "input_validation": "matches(input, '^(00|[0-9])$')",
         "interaction_type": "menu"
       },
       "input_variable": "ticket_choice"
+    },
+    {
+      "id": "check_tickets_main_menu",
+      "else": "check_tickets_back",
+      "then": "main_menu",
+      "type": "if",
+      "label": "Check if User entered 00 for Main Menu",
+      "condition": "to_string(ticket_choice) == '00'"
     },
     {
       "id": "check_tickets_back",
@@ -719,18 +759,26 @@
     },
     {
       "id": "menu_weekly",
-      "next": "check_weekly_back",
+      "next": "check_weekly_main_menu",
       "type": "action",
       "label": "Upcoming Raffles Selection Menu",
       "capability": "",
       "await_input": true,
       "prompt_config": {
-        "message": "${'Upcoming Raffles:\n' + join(map(weekly_list, (index + 1) + '. ' + item.name), '\n') + '\n0. Back'}",
+        "message": "${'Upcoming Raffles:\n' + join(map(weekly_list, (index + 1) + '. ' + item.name), '\n') + '\n0. Back' + '\\n00. Main Menu'}",
         "timeout": "2m",
-        "input_validation": "matches(input, '^[0-9]$')",
+        "input_validation": "matches(input, '^(00|[0-9])$')",
         "interaction_type": "menu"
       },
       "input_variable": "weekly_choice"
+    },
+    {
+      "id": "check_weekly_main_menu",
+      "else": "check_weekly_back",
+      "then": "main_menu",
+      "type": "if",
+      "label": "Check if User entered 00 for Main Menu",
+      "condition": "to_string(weekly_choice) == '00'"
     },
     {
       "id": "check_weekly_back",
@@ -803,18 +851,26 @@
     },
     {
       "id": "menu_account",
-      "next": "route_account",
+      "next": "check_account_main_menu",
       "type": "action",
       "label": "Account Menu",
       "capability": "",
       "await_input": true,
       "prompt_config": {
-        "message": "Account\n1. Get Login PIN\n2. Reset PIN\n3. Change PIN\n0. Back",
+        "message": "Account\n1. Get Login PIN\n2. Reset PIN\n3. Change PIN\n0. Back\n00. Main Menu",
         "timeout": "2m",
-        "input_validation": "matches(input, '^[0-3]$')",
+        "input_validation": "matches(input, '^(00|[0-3])$')",
         "interaction_type": "menu"
       },
       "input_variable": "account_choice"
+    },
+    {
+      "id": "check_account_main_menu",
+      "else": "route_account",
+      "then": "main_menu",
+      "type": "if",
+      "label": "Check if User entered 00 for Main Menu",
+      "condition": "to_string(account_choice) == '00'"
     },
     {
       "id": "route_account",
@@ -925,33 +981,49 @@
     },
     {
       "id": "account_old_pin",
-      "next": "account_new_pin",
+      "next": "check_old_pin_main_menu",
       "type": "action",
       "label": "Enter Old PIN",
       "capability": "",
       "await_input": true,
       "prompt_config": {
-        "message": "Change PIN\nEnter Old 4-digit PIN:",
+        "message": "Change PIN\nEnter Old 4-digit PIN:\n00. Main Menu",
         "timeout": "2m",
-        "input_validation": "matches(input, '^[0-9]{4}$')",
+        "input_validation": "matches(input, '^(00|[0-9]{4})$')",
         "interaction_type": "pin"
       },
       "input_variable": "account_old_pin"
     },
     {
+      "id": "check_old_pin_main_menu",
+      "else": "account_new_pin",
+      "then": "main_menu",
+      "type": "if",
+      "label": "Check if User entered 00 for Main Menu",
+      "condition": "to_string(account_old_pin) == '00'"
+    },
+    {
       "id": "account_new_pin",
-      "next": "call_change_pin",
+      "next": "check_new_pin_main_menu",
       "type": "action",
       "label": "Enter New PIN",
       "capability": "",
       "await_input": true,
       "prompt_config": {
-        "message": "Enter New 4-digit PIN:",
+        "message": "Enter New 4-digit PIN:\n00. Main Menu",
         "timeout": "2m",
-        "input_validation": "matches(input, '^[0-9]{4}$')",
+        "input_validation": "matches(input, '^(00|[0-9]{4})$')",
         "interaction_type": "pin"
       },
       "input_variable": "account_new_pin"
+    },
+    {
+      "id": "check_new_pin_main_menu",
+      "else": "call_change_pin",
+      "then": "main_menu",
+      "type": "if",
+      "label": "Check if User entered 00 for Main Menu",
+      "condition": "to_string(account_new_pin) == '00'"
     },
     {
       "id": "call_change_pin",
