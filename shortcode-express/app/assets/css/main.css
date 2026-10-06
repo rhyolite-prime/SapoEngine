@@ -1,0 +1,90 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Sora', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* --- ShortCodeExpress brand ---
+     primary   #80004d  (deep plum)   → brand-600
+     secondary #4b002b  (dark plum)   → brand-800
+     accent    #cc6699  (rose pink)   → brand-400 / --color-accent
+  */
+  --color-brand-50: #fdf2f8;
+  --color-brand-100: #fbe4ef;
+  --color-brand-200: #f5c6dd;
+  --color-brand-300: #ec9dc4;
+  --color-brand-400: #cc6699;
+  --color-brand-500: #a80f65;
+  --color-brand-600: #80004d;
+  --color-brand-700: #66003e;
+  --color-brand-800: #4b002b;
+  --color-brand-900: #3a0021;
+  --color-accent: #cc6699;
+  --color-light: #f8f9fa;
+  --color-dark: #212529;
+
+  /* success #4bb543 */
+  --color-success-50: #f0fbef;
+  --color-success-100: #ddf5db;
+  --color-success-200: #bceab8;
+  --color-success-300: #90da8b;
+  --color-success-400: #63c75e;
+  --color-success-500: #4bb543;
+  --color-success-600: #3c9a36;
+  --color-success-700: #2f7d2b;
+  --color-success-800: #256020;
+  --color-success-900: #1c4a19;
+
+  /* dark app surfaces built on #212529 */
+  --color-ink-950: #14161a;
+  --color-ink-900: #212529;
+  --color-ink-800: #2b3035;
+  --color-ink-700: #363c42;
+}
+
+html, body, #__nuxt {
+  height: 100%;
+}
+
+body {
+  @apply bg-light text-slate-800 antialiased;
+}
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { @apply bg-slate-300 rounded-full border-2 border-solid border-transparent bg-clip-content; }
+::-webkit-scrollbar-thumb:hover { @apply bg-slate-400 bg-clip-content; }
+
+/* --- Vue Flow: hover focus edges --- */
+.vue-flow__edge.ef-dim { opacity: 0.12; }
+.vue-flow__edge.ef-hi .vue-flow__edge-path { stroke-width: 2.6px; }
+.vue-flow__edge.ef-hi .vue-flow__edge-textbg { fill: #80004d; }
+.vue-flow__edge.ef-hi .vue-flow__edge-text { fill: #ffffff; font-weight: 700; }
+
+/* --- Vue Flow overrides --- */
+@import "@vue-flow/core/dist/style.css";
+@import "@vue-flow/core/dist/theme-default.css";
+@import "@vue-flow/controls/dist/style.css";
+@import "@vue-flow/minimap/dist/style.css";
+
+.vue-flow__node { cursor: grab; }
+.vue-flow__node.dragging { cursor: grabbing; }
+.vue-flow__edge-path { stroke-width: 2; }
+.vue-flow__handle { width: 11px; height: 11px; border: 2px solid white; }
+.vue-flow__controls {
+  @apply rounded-lg overflow-hidden shadow-lg border border-slate-200;
+}
+.vue-flow__controls-button {
+  @apply bg-white border-b border-slate-100 text-slate-600;
+  width: 28px; height: 28px;
+}
+.vue-flow__controls-button svg { fill: currentColor; }
+.vue-flow__minimap {
+  @apply rounded-lg border border-slate-200 shadow-lg;
+  background: white;
+}
+.vue-flow__edge.selected .vue-flow__edge-path { stroke: #80004d; }
+
+.sce-json {
+  @apply font-mono text-[11.5px] leading-relaxed;
+}
