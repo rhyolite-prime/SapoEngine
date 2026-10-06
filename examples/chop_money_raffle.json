@@ -223,10 +223,44 @@
     {
       "id": "check_groups_empty",
       "else": "groups_none",
-      "then": "menu_groups",
+      "then": "filter_ticket_groups",
       "type": "if",
       "label": "Check if any Ticket Groups were returned",
       "condition": "is_array(group_list) && len(group_list) > 0"
+    },
+    {
+      "id": "filter_ticket_groups",
+      "next": "prepare_ticket_groups",
+      "type": "transform",
+      "label": "Keep only Active Ticket Groups",
+      "input": "$group_list",
+      "output": "active_group_list",
+      "operation": "filter",
+      "predicate": "item.isActive != false"
+    },
+    {
+      "id": "prepare_ticket_groups",
+      "next": "check_groups_available",
+      "type": "transform",
+      "label": "Build Ticket Options with Quantity and Total Price",
+      "input": "$active_group_list",
+      "output": "ticket_group_list",
+      "operation": "project",
+      "mapping": {
+        "id": "$item.id",
+        "name": "$item.name",
+        "quantity": "$item.quantity",
+        "unitPrice": "$item.unitPrice",
+        "totalPrice": "${to_string(floor(to_int(item.unitPrice * 100, 0) * to_number(item.quantity, 0) / 100)) + '.' + if(mod(to_int(item.unitPrice * 100, 0) * to_number(item.quantity, 0), 100) < 10, '0' + to_string(mod(to_int(item.unitPrice * 100, 0) * to_number(item.quantity, 0), 100)), to_string(mod(to_int(item.unitPrice * 100, 0) * to_number(item.quantity, 0), 100)))}"
+      }
+    },
+    {
+      "id": "check_groups_available",
+      "else": "groups_none",
+      "then": "menu_groups",
+      "type": "if",
+      "label": "Check if any Active Ticket Groups are available",
+      "condition": "is_array(ticket_group_list) && len(ticket_group_list) > 0"
     },
     {
       "id": "menu_groups",
@@ -236,7 +270,7 @@
       "capability": "",
       "await_input": true,
       "prompt_config": {
-        "message": "${'Select Tickets:\n' + join(map(group_list, (index + 1) + '. ' + item.name), '\n') + '\n0. Back'}",
+        "message": "${'Select Tickets:\n' + join(map(ticket_group_list, (index + 1) + '. ' + item.name + ' (GHS ' + item.totalPrice + ')'), '\n') + '\n0. Back'}",
         "timeout": "2m",
         "input_validation": "matches(input, '^[0-9]$')",
         "interaction_type": "menu"
@@ -257,7 +291,7 @@
       "then": "set_selected_group",
       "type": "if",
       "label": "Validate selected ticket group number",
-      "condition": "to_number(group_choice) >= 1 && to_number(group_choice) <= len(group_list)"
+      "condition": "to_number(group_choice) >= 1 && to_number(group_choice) <= len(ticket_group_list)"
     },
     {
       "id": "set_selected_group",
@@ -266,9 +300,11 @@
       "label": "Record Selected Ticket Group and Prepare Purchase Context",
       "assign": {
         "customer_phone": "${if(starts_with(coalesce(phoneNo, msisdn, \"0242602262\"), \"+233\"), \"233\" + substring(coalesce(phoneNo, msisdn, \"0242602262\"), 4), if(starts_with(coalesce(phoneNo, msisdn, \"0242602262\"), \"0\"), \"233\" + substring(coalesce(phoneNo, msisdn, \"0242602262\"), 1), if(starts_with(coalesce(phoneNo, msisdn, \"0242602262\"), \"233\") && len(coalesce(phoneNo, msisdn, \"0242602262\")) == 12, coalesce(phoneNo, msisdn, \"0242602262\"), if(len(coalesce(phoneNo, msisdn, \"0242602262\")) == 9, \"233\" + coalesce(phoneNo, msisdn, \"0242602262\"), coalesce(phoneNo, msisdn, \"0242602262\")))))}",
-        "ticket_group_id": "${get(group_list, '[' + to_string(to_number(group_choice) - 1) + ']', null).id}",
-        "ticket_quantity": "${get(group_list, '[' + to_string(to_number(group_choice) - 1) + ']', null).quantity}",
-        "ticket_group_name": "${get(group_list, '[' + to_string(to_number(group_choice) - 1) + ']', null).name}"
+        "ticket_group_id": "${get(ticket_group_list, '[' + to_string(to_number(group_choice) - 1) + ']', null).id}",
+        "ticket_quantity": "${get(ticket_group_list, '[' + to_string(to_number(group_choice) - 1) + ']', null).quantity}",
+        "ticket_group_name": "${get(ticket_group_list, '[' + to_string(to_number(group_choice) - 1) + ']', null).name}",
+        "ticket_unit_price": "${get(ticket_group_list, '[' + to_string(to_number(group_choice) - 1) + ']', null).unitPrice}",
+        "ticket_total_price": "${get(ticket_group_list, '[' + to_string(to_number(group_choice) - 1) + ']', null).totalPrice}"
       }
     },
     {
@@ -317,6 +353,8 @@
         "ticketGroup": "$ticket_group_name",
         "customerPhone": "$customer_phone",
         "ticketGroupId": "$ticket_group_id",
+        "ticketUnitPrice": "$ticket_unit_price",
+        "ticketTotalPrice": "$ticket_total_price",
         "selectedOptionValue": "$selected_option_id"
       },
       "status": "success"
