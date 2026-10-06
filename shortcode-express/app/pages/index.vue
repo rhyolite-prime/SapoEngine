@@ -7,7 +7,7 @@ import {
 } from '@heroicons/vue/24/outline'
 
 definePageMeta({ layout: 'public' })
-useHead({ title: 'ShortCodeExpress — Build, deploy, and scale USSD apps in minutes' })
+useHead({ title: 'ShortCode Express — Build, deploy, and scale USSD apps in minutes' })
 
 // signed-in visitors go straight to their workspace
 const authed = computed(() => !!useCookie('sce_user').value)
@@ -141,7 +141,7 @@ const pipeline = [
         </h1>
         <p class="mx-auto mt-6 max-w-2xl text-lg text-slate-400">
           Connect your backend services, build visual workflows, and run on a deterministic SAPO DSL virtual machine.
-          ShortCodeExpress powers seamless USSD integration with zero hosting hassle.
+          ShortCode Express powers seamless USSD integration with zero hosting hassle.
         </p>
         <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
           <NuxtLink :to="authed ? '/dashboard' : '/signup'" class="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-brand-900/50 hover:bg-brand-500">
@@ -311,7 +311,7 @@ const pipeline = [
     </section>
 
     <footer class="border-t border-white/5 py-8 text-center text-xs text-slate-600">
-      ShortCodeExpress · the visual platform for the SAPO DSL Engine · Ghana 🇬🇭
+      ShortCode Express
     </footer>
   </div>
 </template>

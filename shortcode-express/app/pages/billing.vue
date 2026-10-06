@@ -2,7 +2,7 @@
 import { BanknotesIcon, DocumentTextIcon, ExclamationTriangleIcon } from '@heroicons/vue/24/outline'
 import type { Invoice, Plan } from '~/../shared/types'
 
-useHead({ title: 'Billing & quotas · ShortCodeExpress' })
+useHead({ title: 'Billing & quotas · ShortCode Express' })
 
 interface Usage {
   shortcodeId: string; code: string; label: string; plan: string; planName: string

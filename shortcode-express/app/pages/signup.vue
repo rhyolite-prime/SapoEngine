@@ -58,9 +58,7 @@ async function submit() {
   <div class="flex min-h-screen items-center justify-center bg-gradient-to-br from-ink-950 via-ink-900 to-brand-900/60 px-4 py-10">
     <div class="grid w-full max-w-5xl gap-10 lg:grid-cols-[1fr_420px] lg:items-center">
       <div class="hidden lg:block">
-        <div class="mb-6 inline-flex items-center gap-2 rounded-full bg-white/5 px-4 py-1.5 text-xs font-semibold text-brand-300 ring-1 ring-white/10">
-          <RocketLaunchIcon class="h-4 w-4" /> Instant USSD provisioning
-        </div>
+        
         <h1 class="text-4xl font-extrabold leading-tight text-white">
           Go from signup to a<br>
           <span class="bg-gradient-to-r from-brand-400 to-brand-300 bg-clip-text text-transparent">dialable short code</span> in 5 minutes.

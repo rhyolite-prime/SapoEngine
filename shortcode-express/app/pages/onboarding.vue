@@ -7,7 +7,7 @@ import {
 } from '@heroicons/vue/24/outline'
 import type { SessionPack } from '~/../shared/types'
 
-useHead({ title: 'Go live in 5 minutes · ShortCodeExpress' })
+useHead({ title: 'Go live in 5 minutes · ShortCode Express' })
 
 interface OnboardingStatus {
   user: { id: string; name: string; company: string; createdAt: string }

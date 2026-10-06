@@ -28,7 +28,7 @@ async function load() {
   }
 }
 await load()
-useHead({ title: co.value ? `Pay GHS ${co.value.total} · ShortCodeExpress Checkout` : 'Checkout · ShortCodeExpress' })
+useHead({ title: co.value ? `Pay GHS ${co.value.total} · ShortCode Express Checkout` : 'Checkout · ShortCode Express' })
 
 const processingNotesMomo = [
   'Sending the MoMo prompt…',

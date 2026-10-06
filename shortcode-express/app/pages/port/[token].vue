@@ -40,7 +40,7 @@ async function load() {
   }
 }
 await load()
-useHead({ title: info.value ? `Porting request · ${info.value.code}` : 'Porting request · ShortCodeExpress' })
+useHead({ title: info.value ? `Porting request · ${info.value.code}` : 'Porting request · ShortCode Express' })
 
 const requested = computed(() => {
   if (!info.value) return ''
@@ -74,7 +74,7 @@ async function copyUrl() {
           <SignalIcon class="h-6 w-6 text-white" />
         </div>
         <div>
-          <div class="text-lg font-bold text-slate-900">ShortCodeExpress <span class="text-slate-400">Porting Desk</span></div>
+          <div class="text-lg font-bold text-slate-900">ShortCode Express <span class="text-slate-400">Porting Desk</span></div>
           <div class="flex items-center gap-1 text-[11px] text-slate-500"><ShieldCheckIcon class="h-3.5 w-3.5 text-success-500" /> Secure provider interaction link</div>
         </div>
       </div>
@@ -83,7 +83,7 @@ async function copyUrl() {
       <div v-if="loadError" class="rounded-2xl bg-white p-10 text-center shadow-sm ring-1 ring-slate-200">
         <XCircleIcon class="mx-auto h-10 w-10 text-rose-400" />
         <p class="mt-3 font-semibold text-slate-800">{{ loadError }}</p>
-        <p class="mt-1 text-sm text-slate-500">Ask the customer to re-share their porting link from the ShortCodeExpress dashboard.</p>
+        <p class="mt-1 text-sm text-slate-500">Ask the customer to re-share their porting link from the ShortCode Express dashboard.</p>
       </div>
 
       <template v-else-if="info">
@@ -121,8 +121,8 @@ async function copyUrl() {
             <!-- what approving means -->
             <div class="rounded-xl bg-white p-4 text-sm leading-relaxed text-slate-600 ring-1 ring-slate-200">
               <b class="text-slate-800">What this means for {{ info.donorProvider }}:</b>
-              approving releases <span class="font-mono font-bold">{{ info.code }}</span> to ShortCodeExpress.
-              The customer's service ({{ info.label }}) continues under their own USSD flows on the ShortCodeExpress platform —
+              approving releases <span class="font-mono font-bold">{{ info.code }}</span> to ShortCode Express.
+              The customer's service ({{ info.label }}) continues under their own USSD flows on the ShortCode Express platform —
               {{ info.flatMonthly ? `billed to them at a flat GHS ${info.flatMonthly}/month with unmetered sessions` : 'flat-rated, unmetered sessions' }}.
               No further action is needed from you once approved.
             </div>

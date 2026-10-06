@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ArrowTrendingUpIcon, ArrowTrendingDownIcon, SignalIcon, BanknotesIcon, CheckBadgeIcon, ClockIcon } from '@heroicons/vue/24/outline'
 
-useHead({ title: 'Dashboard · ShortCodeExpress' })
+useHead({ title: 'Dashboard · ShortCode Express' })
 const { refresh } = useAuth()
 refresh()
 

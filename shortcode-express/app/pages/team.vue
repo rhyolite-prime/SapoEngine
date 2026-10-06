@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { UserPlusIcon, EnvelopeIcon, TrashIcon, ArrowPathIcon } from '@heroicons/vue/24/outline'
 
-useHead({ title: 'Team · ShortCodeExpress' })
+useHead({ title: 'Team · ShortCode Express' })
 
 interface Member { id: string; name: string; email: string; role: 'owner' | 'editor' | 'viewer'; joinedAt: string; status: string }
 interface Invite { id: string; email: string; role: string; invitedBy: string; invitedAt: string; token: string; status: string }

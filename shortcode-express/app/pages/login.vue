@@ -3,13 +3,13 @@ import { ShieldCheckIcon, ArrowLeftIcon, BuildingOffice2Icon, UserIcon, LockClos
 import type { User } from '~/../shared/types'
 
 definePageMeta({ layout: 'public' })
-useHead({ title: 'Sign in · ShortCodeExpress' })
+useHead({ title: 'Sign in · ShortCode Express' })
 
-const route = useRoute()
-const { login: demoLogin, saveBusinessIdentity } = useAuth()
+const route = useRoute();
+const { getBusinessAuth } = useAuth();
 
 // --- ERP credential sign-in ------------------------------------------------
-const form = reactive({ accountName: '', userNameOrEmailAddress: '', password: '' })
+const loginForm = reactive({ accountName: '', userNameOrEmailAddress: '', password: '' })
 const busy = ref(false)
 const error = ref('')
 
@@ -19,41 +19,55 @@ const twoFactorMessage = ref('')
 const code = ref('')
 const rememberClient = ref(false)
 
-async function submit() {
-  error.value = ''
-  busy.value = true
-  try {
-    const res = await $fetch<{
-      user: User
-      twoFactorRequired: boolean
-      message?: string
-      erp: { accessToken: string; encryptedAccessToken: string; expireInSeconds: number; userId: number; permissions: string[] }
-    }>('/api/auth/erp/login', {
-      method: 'POST',
-      body: {
-        accountName: form.accountName.trim(),
-        userNameOrEmailAddress: form.userNameOrEmailAddress.trim(),
-        password: form.password,
-        ...(twoFactor.value ? { twoFactorVerificationCode: code.value.trim(), rememberClient: rememberClient.value } : {}),
-      },
-    })
-    if (res.twoFactorRequired) {
-      twoFactor.value = true
-      twoFactorMessage.value = res.message ?? ''
-      code.value = ''
-      return
-    }
-    // persist the ERP identity for direct ERP service calls (httpClient)
-    await saveBusinessIdentity({
-      ...res.erp,
-      expiresOn: String(Date.now() + res.erp.expireInSeconds * 1000),
-    })
-    navigateTo(typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/') ? route.query.redirect : '/dashboard')
-  } catch (e: unknown) {
-    error.value = (e as { data?: { statusMessage?: string } }).data?.statusMessage ?? 'Sign-in failed — try again'
-  } finally {
-    busy.value = false
+
+const validateForm = () => {
+  errors.value = { userNameOrEmailAddress: '', password: '' }
+  let isValid = true
+
+  if (!loginForm.value.userNameOrEmailAddress) {
+    errors.value.userNameOrEmailAddress = 'Username or email is required'
+    isValid = false
+  } else if (loginForm.value.userNameOrEmailAddress.length < 3) {
+    errors.value.userNameOrEmailAddress = 'Username must be at least 6 characters'
+    isValid = false
   }
+
+  if (!loginForm.value.password) {
+    errors.value.password = 'Password is required'
+    isValid = false
+  } else if (loginForm.value.password.length < 6) {
+    errors.value.password = 'Password must be at least 6 characters'
+    isValid = false
+  }
+
+  return isValid
+}
+
+// Login handler
+const handleLogin = async () => {
+  if (!validateForm()) {
+    return
+  }
+
+  isLoading.value = true;
+
+  try {
+        const loginResponse = await getBusinessAuth(loginForm.value);
+
+        isLoading.value = false;
+
+    } catch (error) {
+
+      console.log(error)
+      isLoading.value = false;
+      showError.value = true;
+      errorMessage.value = 'Invalid user name or password';
+
+
+    }
+    finally {
+        isLoading.value = false;
+     }
 }
 
 async function verifyCode() {
@@ -86,46 +100,40 @@ async function pick(email: string) {
             <path d="M4 7h16M4 12h10M4 17h7" /><circle cx="18.5" cy="15.5" r="2.5" />
           </svg>
         </div>
-        <h1 class="text-2xl font-bold text-white">Sign in to ShortCodeExpress</h1>
-        <p class="mt-1 text-sm text-slate-400">Design, version and operate USSD services on the Sapo DSL Engine.</p>
+        <h1 class="text-2xl font-bold text-white">Sign in to ShortCode Express</h1>
+        <p class="mt-1 text-sm text-slate-400">Design, version and operate USSD services with ease.</p>
       </div>
 
       <div class="rounded-2xl bg-white p-6 shadow-2xl">
         <!-- STEP 1 — ERP credentials -->
         <form v-if="!twoFactor" class="space-y-4" @submit.prevent="submit">
-          <div class="mb-1 flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-slate-400">
-            <ShieldCheckIcon class="h-4 w-4 text-brand-600" /> Rhyolite Prime account
-          </div>
-
+          
           <label class="block">
-            <span class="mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-600"><BuildingOffice2Icon class="h-3.5 w-3.5 text-slate-400" /> Workspace / tenant name</span>
-            <input v-model="form.accountName" required placeholder="CediSave" autocomplete="organization"
+            <span class="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-600"><BuildingOffice2Icon class="h-3.5 w-3.5 text-slate-400" /> Workspace ID</span>
+            <input v-model="loginForm.accountName" required placeholder="CediSave" autocomplete="organization"
               class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100" />
           </label>
 
           <label class="block">
-            <span class="mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-600"><UserIcon class="h-3.5 w-3.5 text-slate-400" /> Username or email</span>
-            <input v-model="form.userNameOrEmailAddress" required placeholder="admin" autocomplete="username"
+            <span class="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-600"><UserIcon class="h-3.5 w-3.5 text-slate-400" /> Username or email</span>
+            <input v-model="loginForm.userNameOrEmailAddress" required placeholder="admin" autocomplete="username"
               class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100" />
           </label>
 
           <label class="block">
-            <span class="mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-600"><LockClosedIcon class="h-3.5 w-3.5 text-slate-400" /> Password</span>
-            <input v-model="form.password" required type="password" placeholder="••••••••" autocomplete="current-password"
+            <span class="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-600"><LockClosedIcon class="h-3.5 w-3.5 text-slate-400" /> Password</span>
+            <input v-model="loginForm.password" required type="password" placeholder="••••••••" autocomplete="current-password"
               class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100" />
           </label>
 
           <p v-if="error" class="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 ring-1 ring-rose-100">{{ error }}</p>
-
+          
           <button type="submit" :disabled="busy"
             class="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-brand-200 transition hover:bg-brand-500 disabled:opacity-50">
             <svg v-if="busy" class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" class="opacity-25" /><path d="M22 12a10 10 0 0 1-10 10" stroke="currentColor" stroke-width="3" /></svg>
             {{ busy ? 'Signing in…' : 'Sign in' }}
           </button>
-
-          <p class="text-center text-[11px] text-slate-400">
-            Accounts protected with Google Authenticator will be asked for their 6-digit code next.
-          </p>
+ 
         </form>
 
         <!-- STEP 2 — Google Authenticator code -->
@@ -173,28 +181,7 @@ async function pick(email: string) {
         </div>
       </div>
 
-      <!-- demo / offline fallback -->
-      <details class="group mt-4 rounded-2xl bg-white/5 ring-1 ring-white/10 backdrop-blur">
-        <summary class="cursor-pointer list-none px-5 py-3 text-center text-xs font-semibold text-slate-400 transition hover:text-slate-200">
-          Demo mode — sign in as a seeded workspace member (offline)
-        </summary>
-        <div class="space-y-2 px-4 pb-4">
-          <button
-            v-for="u in users.data.value ?? []" :key="u.id"
-            class="flex w-full items-center gap-3 rounded-xl bg-white p-3 text-left transition hover:bg-brand-50"
-            :disabled="!!demoBusy" @click="pick(u.email)"
-          >
-            <div class="flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold text-white" :style="{ background: `hsl(${u.avatarHue} 65% 45%)` }">
-              {{ u.name.split(' ').map(n => n[0]).join('') }}
-            </div>
-            <div class="min-w-0 flex-1">
-              <div class="text-sm font-semibold text-slate-800">{{ u.name }}</div>
-              <div class="truncate text-xs text-slate-500">{{ u.title }} · {{ u.email }}</div>
-            </div>
-            <svg v-if="demoBusy === u.email" class="h-4 w-4 animate-spin text-brand-600" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" class="opacity-25" /><path d="M22 12a10 10 0 0 1-10 10" stroke="currentColor" stroke-width="3" /></svg>
-          </button>
-        </div>
-      </details>
+      
     </div>
   </div>
 </template>
