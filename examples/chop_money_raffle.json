@@ -1,0 +1,1099 @@
+
+
+{
+  "name": "examples.chop_money_raffle_ussd_service",
+  "nodes": [
+    {
+      "id": "main_menu",
+      "next": "route_main_menu",
+      "type": "action",
+      "label": "Chop Money Raffle Main Menu",
+      "capability": "",
+      "await_input": true,
+      "prompt_config": {
+        "message": "Welcome to Chop Money Raffle\n1. Buy Tickets\n2. My Tickets\n3. Upcoming Raffles\n4. Account\n5. Help and Support",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^[1-5]$')",
+        "interaction_type": "menu"
+      },
+      "input_variable": "main_menu_choice"
+    },
+    {
+      "id": "route_main_menu",
+      "type": "choice",
+      "cases": {
+        "1": "call_active_raffles",
+        "2": "my_tickets",
+        "3": "call_weekly_raffles",
+        "4": "set_account_context",
+        "5": "help_support"
+      },
+      "label": "Route Main Menu selection",
+      "default": "main_menu",
+      "expression": "$main_menu_choice"
+    },
+    {
+      "id": "call_active_raffles",
+      "next": "check_raffles_response",
+      "type": "command",
+      "label": "Fetch Active Raffles API",
+      "retry": {
+        "backoff_ms": 300,
+        "multiplier": 2,
+        "max_attempts": 2
+      },
+      "output": {
+        "raffle_list": "$.body.result.data",
+        "raffles_response": "$.body"
+      },
+      "command": "http.get",
+      "on_error": "raffles_transport_error",
+      "http_request": {
+        "url": "https://nsaa-api.rhyoliteprime.com/api/v1/raffle/get-active-raffles",
+        "timeout": "10s"
+      }
+    },
+    {
+      "id": "check_raffles_response",
+      "else": "raffles_rejection",
+      "then": "check_raffles_empty",
+      "type": "if",
+      "label": "Check Active Raffles API Response",
+      "condition": "raffles_response != null && raffles_response.success == true"
+    },
+    {
+      "id": "check_raffles_empty",
+      "else": "raffles_none",
+      "then": "menu_raffles",
+      "type": "if",
+      "label": "Check if any Active Raffles were returned",
+      "condition": "is_array(raffle_list) && len(raffle_list) > 0"
+    },
+    {
+      "id": "menu_raffles",
+      "next": "check_raffles_main_menu",
+      "type": "action",
+      "label": "Active Raffle Selection Menu",
+      "capability": "",
+      "await_input": true,
+      "prompt_config": {
+        "message": "${'Buy Tickets\nSelect Raffle:\n' + join(map(raffle_list, (index + 1) + '. ' + item.name), '\n') + '\n0. Back' + '\\n00. Main Menu'}",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|[0-9])$')",
+        "interaction_type": "menu"
+      },
+      "input_variable": "raffle_choice"
+    },
+    {
+      "id": "check_raffles_main_menu",
+      "else": "check_raffles_back",
+      "then": "main_menu",
+      "type": "if",
+      "label": "Check if User entered 00 for Main Menu",
+      "condition": "to_string(raffle_choice) == '00'"
+    },
+    {
+      "id": "check_raffles_back",
+      "else": "check_raffles_range",
+      "then": "main_menu",
+      "type": "if",
+      "label": "Check if User entered 0 to go Back",
+      "condition": "raffle_choice == '0' || raffle_choice == 0"
+    },
+    {
+      "id": "check_raffles_range",
+      "else": "menu_raffles",
+      "then": "set_selected_raffle",
+      "type": "if",
+      "label": "Validate selected raffle number",
+      "condition": "to_number(raffle_choice) >= 1 && to_number(raffle_choice) <= len(raffle_list)"
+    },
+    {
+      "id": "set_selected_raffle",
+      "next": "call_raffle_options",
+      "type": "noop",
+      "label": "Record Selected Raffle",
+      "assign": {
+        "raffle_id": "${get(raffle_list, '[' + to_string(to_number(raffle_choice) - 1) + ']', null).id}",
+        "raffle_name": "${get(raffle_list, '[' + to_string(to_number(raffle_choice) - 1) + ']', null).name}"
+      }
+    },
+    {
+      "id": "call_raffle_options",
+      "next": "check_options_response",
+      "type": "command",
+      "label": "Fetch Raffle Options API",
+      "retry": {
+        "backoff_ms": 300,
+        "multiplier": 2,
+        "max_attempts": 2
+      },
+      "output": {
+        "option_list": "$.body.result.data",
+        "options_response": "$.body"
+      },
+      "command": "http.get",
+      "on_error": "options_transport_error",
+      "http_request": {
+        "url": "https://nsaa-api.rhyoliteprime.com/api/v1/raffle/get-active-raffle-options",
+        "query": {
+          "raffleId": "$raffle_id"
+        },
+        "timeout": "10s"
+      }
+    },
+    {
+      "id": "check_options_response",
+      "else": "options_rejection",
+      "then": "check_options_empty",
+      "type": "if",
+      "label": "Check Raffle Options API Response",
+      "condition": "options_response != null && options_response.success == true"
+    },
+    {
+      "id": "check_options_empty",
+      "else": "options_none",
+      "then": "menu_options",
+      "type": "if",
+      "label": "Check if any Raffle Options were returned",
+      "condition": "is_array(option_list) && len(option_list) > 0"
+    },
+    {
+      "id": "menu_options",
+      "next": "check_options_main_menu",
+      "type": "action",
+      "label": "Raffle Option Selection Menu",
+      "capability": "",
+      "await_input": true,
+      "prompt_config": {
+        "message": "${'Select Option for ' + raffle_name + ':\n' + join(map(option_list, (index + 1) + '. ' + item.name), '\n') + '\n0. Back' + '\\n00. Main Menu'}",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|[0-9])$')",
+        "interaction_type": "menu"
+      },
+      "input_variable": "option_choice"
+    },
+    {
+      "id": "check_options_main_menu",
+      "else": "check_options_back",
+      "then": "main_menu",
+      "type": "if",
+      "label": "Check if User entered 00 for Main Menu",
+      "condition": "to_string(option_choice) == '00'"
+    },
+    {
+      "id": "check_options_back",
+      "else": "check_options_range",
+      "then": "menu_raffles",
+      "type": "if",
+      "label": "Check if User entered 0 to go Back",
+      "condition": "option_choice == '0' || option_choice == 0"
+    },
+    {
+      "id": "check_options_range",
+      "else": "menu_options",
+      "then": "set_selected_option",
+      "type": "if",
+      "label": "Validate selected option number",
+      "condition": "to_number(option_choice) >= 1 && to_number(option_choice) <= len(option_list)"
+    },
+    {
+      "id": "set_selected_option",
+      "next": "call_ticket_groups",
+      "type": "noop",
+      "label": "Record Selected Raffle Option",
+      "assign": {
+        "selected_option_id": "${get(option_list, '[' + to_string(to_number(option_choice) - 1) + ']', null).id}",
+        "selected_option_name": "${get(option_list, '[' + to_string(to_number(option_choice) - 1) + ']', null).name}"
+      }
+    },
+    {
+      "id": "call_ticket_groups",
+      "next": "check_groups_response",
+      "type": "command",
+      "label": "Fetch Ticket Groups API",
+      "retry": {
+        "backoff_ms": 300,
+        "multiplier": 2,
+        "max_attempts": 2
+      },
+      "output": {
+        "group_list": "$.body.result.data",
+        "groups_response": "$.body"
+      },
+      "command": "http.get",
+      "on_error": "groups_transport_error",
+      "http_request": {
+        "url": "https://nsaa-api.rhyoliteprime.com/api/v1/cms/tickets/get-groups",
+        "timeout": "10s"
+      }
+    },
+    {
+      "id": "check_groups_response",
+      "else": "groups_rejection",
+      "then": "check_groups_empty",
+      "type": "if",
+      "label": "Check Ticket Groups API Response",
+      "condition": "groups_response != null && groups_response.success == true"
+    },
+    {
+      "id": "check_groups_empty",
+      "else": "groups_none",
+      "then": "filter_ticket_groups",
+      "type": "if",
+      "label": "Check if any Ticket Groups were returned",
+      "condition": "is_array(group_list) && len(group_list) > 0"
+    },
+    {
+      "id": "filter_ticket_groups",
+      "next": "prepare_ticket_groups",
+      "type": "transform",
+      "label": "Keep only Active Ticket Groups",
+      "input": "$group_list",
+      "output": "active_group_list",
+      "operation": "filter",
+      "predicate": "item.isActive != false"
+    },
+    {
+      "id": "prepare_ticket_groups",
+      "next": "check_groups_available",
+      "type": "transform",
+      "label": "Build Ticket Options with Quantity and Total Price",
+      "input": "$active_group_list",
+      "output": "ticket_group_list",
+      "operation": "project",
+      "mapping": {
+        "id": "$item.id",
+        "name": "$item.name",
+        "quantity": "$item.quantity",
+        "unitPrice": "$item.unitPrice",
+        "totalPrice": "${to_string(floor(to_int(item.unitPrice * 100, 0) * to_number(item.quantity, 0) / 100)) + '.' + if(mod(to_int(item.unitPrice * 100, 0) * to_number(item.quantity, 0), 100) < 10, '0' + to_string(mod(to_int(item.unitPrice * 100, 0) * to_number(item.quantity, 0), 100)), to_string(mod(to_int(item.unitPrice * 100, 0) * to_number(item.quantity, 0), 100)))}"
+      }
+    },
+    {
+      "id": "check_groups_available",
+      "else": "groups_none",
+      "then": "menu_groups",
+      "type": "if",
+      "label": "Check if any Active Ticket Groups are available",
+      "condition": "is_array(ticket_group_list) && len(ticket_group_list) > 0"
+    },
+    {
+      "id": "menu_groups",
+      "next": "check_groups_main_menu",
+      "type": "action",
+      "label": "Ticket Group Selection Menu",
+      "capability": "",
+      "await_input": true,
+      "prompt_config": {
+        "message": "${'Select Tickets:\n' + join(map(ticket_group_list, (index + 1) + '. ' + item.name + ' (GHS ' + item.totalPrice + ')'), '\n') + '\n0. Back' + '\\n00. Main Menu'}",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|[0-9])$')",
+        "interaction_type": "menu"
+      },
+      "input_variable": "group_choice"
+    },
+    {
+      "id": "check_groups_main_menu",
+      "else": "check_groups_back",
+      "then": "main_menu",
+      "type": "if",
+      "label": "Check if User entered 00 for Main Menu",
+      "condition": "to_string(group_choice) == '00'"
+    },
+    {
+      "id": "check_groups_back",
+      "else": "check_groups_range",
+      "then": "menu_options",
+      "type": "if",
+      "label": "Check if User entered 0 to go Back",
+      "condition": "group_choice == '0' || group_choice == 0"
+    },
+    {
+      "id": "check_groups_range",
+      "else": "menu_groups",
+      "then": "set_selected_group",
+      "type": "if",
+      "label": "Validate selected ticket group number",
+      "condition": "to_number(group_choice) >= 1 && to_number(group_choice) <= len(ticket_group_list)"
+    },
+    {
+      "id": "set_selected_group",
+      "next": "call_buy_ticket",
+      "type": "noop",
+      "label": "Record Selected Ticket Group and Prepare Purchase Context",
+      "assign": {
+        "customer_phone": "${if(starts_with(coalesce(phoneNo, msisdn, \"0242602262\"), \"+233\"), \"233\" + substring(coalesce(phoneNo, msisdn, \"0242602262\"), 4), if(starts_with(coalesce(phoneNo, msisdn, \"0242602262\"), \"0\"), \"233\" + substring(coalesce(phoneNo, msisdn, \"0242602262\"), 1), if(starts_with(coalesce(phoneNo, msisdn, \"0242602262\"), \"233\") && len(coalesce(phoneNo, msisdn, \"0242602262\")) == 12, coalesce(phoneNo, msisdn, \"0242602262\"), if(len(coalesce(phoneNo, msisdn, \"0242602262\")) == 9, \"233\" + coalesce(phoneNo, msisdn, \"0242602262\"), coalesce(phoneNo, msisdn, \"0242602262\")))))}",
+        "ticket_group_id": "${get(ticket_group_list, '[' + to_string(to_number(group_choice) - 1) + ']', null).id}",
+        "ticket_quantity": "${get(ticket_group_list, '[' + to_string(to_number(group_choice) - 1) + ']', null).quantity}",
+        "ticket_group_name": "${get(ticket_group_list, '[' + to_string(to_number(group_choice) - 1) + ']', null).name}",
+        "ticket_unit_price": "${get(ticket_group_list, '[' + to_string(to_number(group_choice) - 1) + ']', null).unitPrice}",
+        "ticket_total_price": "${get(ticket_group_list, '[' + to_string(to_number(group_choice) - 1) + ']', null).totalPrice}"
+      }
+    },
+    {
+      "id": "call_buy_ticket",
+      "next": "buy_ticket_result",
+      "type": "command",
+      "label": "Buy Raffle Ticket API",
+      "retry": {
+        "backoff_ms": 300,
+        "multiplier": 2,
+        "max_attempts": 2
+      },
+      "output": {
+        "buy_message": "$.body.message",
+        "buy_response": "$.body"
+      },
+      "command": "http.post",
+      "on_error": "buy_transport_error",
+      "http_request": {
+        "url": "https://nsaa-api.rhyoliteprime.com/api/v1/ticket/buy",
+        "body": {
+          "provider": "${lower(coalesce(provider, network, \"mtn\"))}",
+          "raffleId": "$raffle_id",
+          "customerPhone": "$customer_phone",
+          "paymentMethod": "${coalesce(paymentMethod, \"Mobile Money\")}",
+          "ticketGroupId": "$ticket_group_id",
+          "purchaseChannel": "${coalesce(purchaseChannel, \"USSD\")}",
+          "selectedOptionValue": "$selected_option_id"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "timeout": "10s"
+      }
+    },
+    {
+      "id": "buy_ticket_result",
+      "type": "terminate",
+      "output": {
+        "action": "buy_ticket",
+        "raffle": "$raffle_name",
+        "message": "${coalesce(buy_message, \"Authorize payment by entering your PIN on your mobile device. If no bill prompt appears, dial *170# to resume.\")}",
+        "quantity": "${to_number(coalesce(ticket_quantity, 0))}",
+        "raffleId": "$raffle_id",
+        "api_success": "${coalesce(buy_response.success, false)}",
+        "ticketGroup": "$ticket_group_name",
+        "customerPhone": "$customer_phone",
+        "ticketGroupId": "$ticket_group_id",
+        "ticketUnitPrice": "$ticket_unit_price",
+        "ticketTotalPrice": "$ticket_total_price",
+        "selectedOptionValue": "$selected_option_id"
+      },
+      "status": "success"
+    },
+    {
+      "id": "buy_transport_error",
+      "type": "terminate",
+      "output": {
+        "action": "buy_ticket",
+        "message": "${coalesce(error.data.body.message, \"Dear customer, the ticket purchase service is temporarily unavailable. Please try again in a few moments.\")}",
+        "success": false,
+        "error_code": "${coalesce(error.code, \"HTTP_ERROR\")}",
+        "error_detail": "${coalesce(error.message, \"Network unreachable\")}",
+        "response_body": "$error.data.body"
+      },
+      "status": "success"
+    },
+    {
+      "id": "raffles_transport_error",
+      "type": "terminate",
+      "output": {
+        "action": "get_active_raffles",
+        "message": "${coalesce(error.data.body.message, \"Dear customer, the raffle service is temporarily unavailable. Please try again in a few moments.\")}",
+        "success": false,
+        "error_code": "${coalesce(error.code, \"HTTP_ERROR\")}",
+        "error_detail": "${coalesce(error.message, \"Network unreachable\")}",
+        "response_body": "$error.data.body"
+      },
+      "status": "success"
+    },
+    {
+      "id": "raffles_rejection",
+      "type": "terminate",
+      "output": {
+        "action": "get_active_raffles",
+        "message": "${coalesce(raffles_response.message, \"Failed to retrieve active raffles. Please try again.\")}",
+        "success": false
+      },
+      "status": "success"
+    },
+    {
+      "id": "raffles_none",
+      "type": "terminate",
+      "output": {
+        "action": "get_active_raffles",
+        "message": "There are no active raffles at the moment. Please check back later."
+      },
+      "status": "success"
+    },
+    {
+      "id": "options_transport_error",
+      "type": "terminate",
+      "output": {
+        "action": "get_active_raffle_options",
+        "message": "${coalesce(error.data.body.message, \"Dear customer, the raffle options service is temporarily unavailable. Please try again in a few moments.\")}",
+        "success": false,
+        "error_code": "${coalesce(error.code, \"HTTP_ERROR\")}",
+        "error_detail": "${coalesce(error.message, \"Network unreachable\")}",
+        "response_body": "$error.data.body"
+      },
+      "status": "success"
+    },
+    {
+      "id": "options_rejection",
+      "type": "terminate",
+      "output": {
+        "action": "get_active_raffle_options",
+        "message": "${coalesce(options_response.message, \"Failed to retrieve raffle options. Please try again.\")}",
+        "success": false
+      },
+      "status": "success"
+    },
+    {
+      "id": "options_none",
+      "type": "terminate",
+      "output": {
+        "action": "get_active_raffle_options",
+        "message": "This raffle has no options available yet. Please try again later."
+      },
+      "status": "success"
+    },
+    {
+      "id": "groups_transport_error",
+      "type": "terminate",
+      "output": {
+        "action": "get_ticket_groups",
+        "message": "${coalesce(error.data.body.message, \"Dear customer, the ticket selection service is temporarily unavailable. Please try again in a few moments.\")}",
+        "success": false,
+        "error_code": "${coalesce(error.code, \"HTTP_ERROR\")}",
+        "error_detail": "${coalesce(error.message, \"Network unreachable\")}",
+        "response_body": "$error.data.body"
+      },
+      "status": "success"
+    },
+    {
+      "id": "groups_rejection",
+      "type": "terminate",
+      "output": {
+        "action": "get_ticket_groups",
+        "message": "${coalesce(groups_response.message, \"Failed to retrieve ticket options. Please try again.\")}",
+        "success": false
+      },
+      "status": "success"
+    },
+    {
+      "id": "groups_none",
+      "type": "terminate",
+      "output": {
+        "action": "get_ticket_groups",
+        "message": "No ticket packages are available at the moment. Please check back later."
+      },
+      "status": "success"
+    },
+    {
+      "id": "my_tickets",
+      "next": "check_my_tickets_main_menu",
+      "type": "action",
+      "label": "My Tickets PIN Authorization",
+      "capability": "",
+      "await_input": true,
+      "prompt_config": {
+        "message": "My Tickets\nEnter 4-digit PIN:\n00. Main Menu",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|[0-9]{4})$')",
+        "interaction_type": "pin"
+      },
+      "input_variable": "user_pin"
+    },
+    {
+      "id": "check_my_tickets_main_menu",
+      "else": "set_tickets_context",
+      "then": "main_menu",
+      "type": "if",
+      "label": "Check if User entered 00 for Main Menu",
+      "condition": "to_string(user_pin) == '00'"
+    },
+    {
+      "id": "set_tickets_context",
+      "next": "call_ticket_summary",
+      "type": "noop",
+      "label": "Normalize phone number to 233 format for My Tickets APIs",
+      "assign": {
+        "customer_phone": "${if(starts_with(coalesce(phoneNo, msisdn, \"0242602262\"), \"+233\"), \"233\" + substring(coalesce(phoneNo, msisdn, \"0242602262\"), 4), if(starts_with(coalesce(phoneNo, msisdn, \"0242602262\"), \"0\"), \"233\" + substring(coalesce(phoneNo, msisdn, \"0242602262\"), 1), if(starts_with(coalesce(phoneNo, msisdn, \"0242602262\"), \"233\") && len(coalesce(phoneNo, msisdn, \"0242602262\")) == 12, coalesce(phoneNo, msisdn, \"0242602262\"), if(len(coalesce(phoneNo, msisdn, \"0242602262\")) == 9, \"233\" + coalesce(phoneNo, msisdn, \"0242602262\"), coalesce(phoneNo, msisdn, \"0242602262\")))))}"
+      }
+    },
+    {
+      "id": "call_ticket_summary",
+      "next": "check_tickets_response",
+      "type": "command",
+      "label": "Fetch Customer Ticket Summary API",
+      "retry": {
+        "backoff_ms": 300,
+        "multiplier": 2,
+        "max_attempts": 2
+      },
+      "output": {
+        "ticket_list": "$.body.result.data",
+        "tickets_message": "$.body.message",
+        "tickets_response": "$.body"
+      },
+      "command": "http.post",
+      "on_error": "tickets_transport_error",
+      "http_request": {
+        "url": "https://nsaa-api.rhyoliteprime.com/api/v1/customers/get-ticket-summary",
+        "body": {
+          "pin": "${to_string(user_pin)}",
+          "phoneNo": "$customer_phone"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "timeout": "10s"
+      }
+    },
+    {
+      "id": "check_tickets_response",
+      "else": "tickets_rejection",
+      "then": "check_tickets_empty",
+      "type": "if",
+      "label": "Check Ticket Summary API Response",
+      "condition": "tickets_response != null && tickets_response.success == true"
+    },
+    {
+      "id": "check_tickets_empty",
+      "else": "tickets_none",
+      "then": "menu_tickets",
+      "type": "if",
+      "label": "Check if the customer has any tickets",
+      "condition": "is_array(ticket_list) && len(ticket_list) > 0"
+    },
+    {
+      "id": "menu_tickets",
+      "next": "check_tickets_main_menu",
+      "type": "action",
+      "label": "My Tickets Selection Menu",
+      "capability": "",
+      "await_input": true,
+      "prompt_config": {
+        "message": "${'My Tickets:\n' + join(map(ticket_list, (index + 1) + '. ' + item.ticketAlias + ' - ' + item.raffleName + ' (' + item.quantity + ' Tickets)'), '\n') + '\n0. Back' + '\\n00. Main Menu'}",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|[0-9])$')",
+        "interaction_type": "menu"
+      },
+      "input_variable": "ticket_choice"
+    },
+    {
+      "id": "check_tickets_main_menu",
+      "else": "check_tickets_back",
+      "then": "main_menu",
+      "type": "if",
+      "label": "Check if User entered 00 for Main Menu",
+      "condition": "to_string(ticket_choice) == '00'"
+    },
+    {
+      "id": "check_tickets_back",
+      "else": "check_tickets_range",
+      "then": "main_menu",
+      "type": "if",
+      "label": "Check if User entered 0 to go Back",
+      "condition": "ticket_choice == '0' || ticket_choice == 0"
+    },
+    {
+      "id": "check_tickets_range",
+      "else": "menu_tickets",
+      "then": "set_selected_ticket",
+      "type": "if",
+      "label": "Validate selected ticket number",
+      "condition": "to_number(ticket_choice) >= 1 && to_number(ticket_choice) <= len(ticket_list)"
+    },
+    {
+      "id": "set_selected_ticket",
+      "next": "call_raffle_stats",
+      "type": "noop",
+      "label": "Record Selected Ticket",
+      "assign": {
+        "selected_raffle_id": "${get(ticket_list, '[' + to_string(to_number(ticket_choice) - 1) + ']', null).raffleId}",
+        "selected_raffle_name": "${get(ticket_list, '[' + to_string(to_number(ticket_choice) - 1) + ']', null).raffleName}",
+        "selected_ticket_alias": "${get(ticket_list, '[' + to_string(to_number(ticket_choice) - 1) + ']', null).ticketAlias}"
+      }
+    },
+    {
+      "id": "call_raffle_stats",
+      "next": "check_stats_response",
+      "type": "command",
+      "label": "Fetch Raffle Stats API",
+      "retry": {
+        "backoff_ms": 300,
+        "multiplier": 2,
+        "max_attempts": 2
+      },
+      "output": {
+        "stats_message": "$.body.message",
+        "stats_response": "$.body"
+      },
+      "command": "http.get",
+      "on_error": "stats_transport_error",
+      "http_request": {
+        "url": "https://nsaa-api.rhyoliteprime.com/api/v1/raffle/get-raffle-stats",
+        "query": {
+          "raffleId": "$selected_raffle_id"
+        },
+        "timeout": "10s"
+      }
+    },
+    {
+      "id": "check_stats_response",
+      "else": "stats_rejection",
+      "then": "stats_display",
+      "type": "if",
+      "label": "Check Raffle Stats API Response",
+      "condition": "stats_response != null && stats_response.success == true"
+    },
+    {
+      "id": "stats_display",
+      "type": "terminate",
+      "output": {
+        "action": "raffle_stats",
+        "message": "${coalesce(stats_message, \"Raffle stats are not available at the moment.\")}",
+        "raffleId": "$selected_raffle_id",
+        "raffleName": "$selected_raffle_name",
+        "ticketAlias": "$selected_ticket_alias"
+      },
+      "status": "success"
+    },
+    {
+      "id": "stats_rejection",
+      "type": "terminate",
+      "output": {
+        "action": "raffle_stats",
+        "message": "${coalesce(stats_message, \"Failed to retrieve raffle stats. Please try again.\")}",
+        "success": false,
+        "raffleId": "$selected_raffle_id",
+        "ticketAlias": "$selected_ticket_alias"
+      },
+      "status": "success"
+    },
+    {
+      "id": "stats_transport_error",
+      "type": "terminate",
+      "output": {
+        "action": "raffle_stats",
+        "message": "${coalesce(error.data.body.message, \"Dear customer, the raffle stats service is temporarily unavailable. Please try again in a few moments.\")}",
+        "success": false,
+        "error_code": "${coalesce(error.code, \"HTTP_ERROR\")}",
+        "error_detail": "${coalesce(error.message, \"Network unreachable\")}",
+        "response_body": "$error.data.body"
+      },
+      "status": "success"
+    },
+    {
+      "id": "tickets_rejection",
+      "type": "terminate",
+      "output": {
+        "action": "my_tickets",
+        "message": "${coalesce(tickets_message, \"Failed to retrieve your tickets. Please check your PIN and try again.\")}",
+        "success": false
+      },
+      "status": "success"
+    },
+    {
+      "id": "tickets_none",
+      "type": "terminate",
+      "output": {
+        "action": "my_tickets",
+        "message": "You have no tickets yet. Select Buy Tickets to enter the next raffle draw."
+      },
+      "status": "success"
+    },
+    {
+      "id": "tickets_transport_error",
+      "type": "terminate",
+      "output": {
+        "action": "my_tickets",
+        "message": "${coalesce(error.data.body.message, \"Dear customer, the ticket service is temporarily unavailable. Please try again in a few moments.\")}",
+        "success": false,
+        "error_code": "${coalesce(error.code, \"HTTP_ERROR\")}",
+        "error_detail": "${coalesce(error.message, \"Network unreachable\")}",
+        "response_body": "$error.data.body"
+      },
+      "status": "success"
+    },
+    {
+      "id": "call_weekly_raffles",
+      "next": "check_weekly_response",
+      "type": "command",
+      "label": "Fetch Weekly Raffles API",
+      "retry": {
+        "backoff_ms": 300,
+        "multiplier": 2,
+        "max_attempts": 2
+      },
+      "output": {
+        "weekly_list": "$.body.result",
+        "weekly_response": "$.body"
+      },
+      "command": "http.get",
+      "on_error": "weekly_transport_error",
+      "http_request": {
+        "url": "https://nsaa-api.rhyoliteprime.com/api/v1/raffle/get-weekly",
+        "timeout": "10s"
+      }
+    },
+    {
+      "id": "check_weekly_response",
+      "else": "weekly_rejection",
+      "then": "check_weekly_empty",
+      "type": "if",
+      "label": "Check Weekly Raffles API Response",
+      "condition": "weekly_response != null && weekly_response.success == true"
+    },
+    {
+      "id": "check_weekly_empty",
+      "else": "weekly_none",
+      "then": "menu_weekly",
+      "type": "if",
+      "label": "Check if any weekly raffles were returned",
+      "condition": "is_array(weekly_list) && len(weekly_list) > 0"
+    },
+    {
+      "id": "menu_weekly",
+      "next": "check_weekly_main_menu",
+      "type": "action",
+      "label": "Upcoming Raffles Selection Menu",
+      "capability": "",
+      "await_input": true,
+      "prompt_config": {
+        "message": "${'Upcoming Raffles:\n' + join(map(weekly_list, (index + 1) + '. ' + item.name), '\n') + '\n0. Back' + '\\n00. Main Menu'}",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|[0-9])$')",
+        "interaction_type": "menu"
+      },
+      "input_variable": "weekly_choice"
+    },
+    {
+      "id": "check_weekly_main_menu",
+      "else": "check_weekly_back",
+      "then": "main_menu",
+      "type": "if",
+      "label": "Check if User entered 00 for Main Menu",
+      "condition": "to_string(weekly_choice) == '00'"
+    },
+    {
+      "id": "check_weekly_back",
+      "else": "check_weekly_range",
+      "then": "main_menu",
+      "type": "if",
+      "label": "Check if User entered 0 to go Back",
+      "condition": "weekly_choice == '0' || weekly_choice == 0"
+    },
+    {
+      "id": "check_weekly_range",
+      "else": "menu_weekly",
+      "then": "set_selected_weekly",
+      "type": "if",
+      "label": "Validate selected raffle number",
+      "condition": "to_number(weekly_choice) >= 1 && to_number(weekly_choice) <= len(weekly_list)"
+    },
+    {
+      "id": "set_selected_weekly",
+      "next": "call_raffle_stats",
+      "type": "noop",
+      "label": "Record Selected Weekly Raffle",
+      "assign": {
+        "selected_raffle_id": "${get(weekly_list, '[' + to_string(to_number(weekly_choice) - 1) + ']', null).raffleId}",
+        "selected_raffle_name": "${get(weekly_list, '[' + to_string(to_number(weekly_choice) - 1) + ']', null).name}",
+        "selected_ticket_alias": ""
+      }
+    },
+    {
+      "id": "weekly_rejection",
+      "type": "terminate",
+      "output": {
+        "action": "upcoming_raffles",
+        "message": "${coalesce(weekly_response.message, \"Failed to retrieve upcoming raffles. Please try again.\")}",
+        "success": false
+      },
+      "status": "success"
+    },
+    {
+      "id": "weekly_none",
+      "type": "terminate",
+      "output": {
+        "action": "upcoming_raffles",
+        "message": "There are no upcoming raffles at the moment. Please check back later."
+      },
+      "status": "success"
+    },
+    {
+      "id": "weekly_transport_error",
+      "type": "terminate",
+      "output": {
+        "action": "upcoming_raffles",
+        "message": "${coalesce(error.data.body.message, \"Dear customer, the upcoming raffles service is temporarily unavailable. Please try again in a few moments.\")}",
+        "success": false,
+        "error_code": "${coalesce(error.code, \"HTTP_ERROR\")}",
+        "error_detail": "${coalesce(error.message, \"Network unreachable\")}",
+        "response_body": "$error.data.body"
+      },
+      "status": "success"
+    },
+    {
+      "id": "set_account_context",
+      "next": "menu_account",
+      "type": "noop",
+      "label": "Normalize phone number for Account APIs",
+      "assign": {
+        "local_phone": "${if(starts_with(coalesce(phoneNo, msisdn, \"0242602262\"), \"+233\"), \"0\" + substring(coalesce(phoneNo, msisdn, \"0242602262\"), 4), if(starts_with(coalesce(phoneNo, msisdn, \"0242602262\"), \"233\") && len(coalesce(phoneNo, msisdn, \"0242602262\")) == 12, \"0\" + substring(coalesce(phoneNo, msisdn, \"0242602262\"), 3), if(starts_with(coalesce(phoneNo, msisdn, \"0242602262\"), \"0\"), coalesce(phoneNo, msisdn, \"0242602262\"), if(len(coalesce(phoneNo, msisdn, \"0242602262\")) == 9, \"0\" + coalesce(phoneNo, msisdn, \"0242602262\"), coalesce(phoneNo, msisdn, \"0242602262\")))))}",
+        "customer_phone": "${if(starts_with(coalesce(phoneNo, msisdn, \"0242602262\"), \"+233\"), \"233\" + substring(coalesce(phoneNo, msisdn, \"0242602262\"), 4), if(starts_with(coalesce(phoneNo, msisdn, \"0242602262\"), \"0\"), \"233\" + substring(coalesce(phoneNo, msisdn, \"0242602262\"), 1), if(starts_with(coalesce(phoneNo, msisdn, \"0242602262\"), \"233\") && len(coalesce(phoneNo, msisdn, \"0242602262\")) == 12, coalesce(phoneNo, msisdn, \"0242602262\"), if(len(coalesce(phoneNo, msisdn, \"0242602262\")) == 9, \"233\" + coalesce(phoneNo, msisdn, \"0242602262\"), coalesce(phoneNo, msisdn, \"0242602262\")))))}"
+      }
+    },
+    {
+      "id": "menu_account",
+      "next": "check_account_main_menu",
+      "type": "action",
+      "label": "Account Menu",
+      "capability": "",
+      "await_input": true,
+      "prompt_config": {
+        "message": "Account\n1. Get Login PIN\n2. Reset PIN\n3. Change PIN\n0. Back\n00. Main Menu",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|[0-3])$')",
+        "interaction_type": "menu"
+      },
+      "input_variable": "account_choice"
+    },
+    {
+      "id": "check_account_main_menu",
+      "else": "route_account",
+      "then": "main_menu",
+      "type": "if",
+      "label": "Check if User entered 00 for Main Menu",
+      "condition": "to_string(account_choice) == '00'"
+    },
+    {
+      "id": "route_account",
+      "type": "choice",
+      "cases": {
+        "0": "main_menu",
+        "1": "call_get_login_pin",
+        "2": "call_reset_pin",
+        "3": "account_old_pin"
+      },
+      "label": "Route Account selection",
+      "default": "menu_account",
+      "expression": "$account_choice"
+    },
+    {
+      "id": "call_get_login_pin",
+      "next": "get_login_pin_result",
+      "type": "command",
+      "label": "Get Customer Login PIN API",
+      "retry": {
+        "backoff_ms": 300,
+        "multiplier": 2,
+        "max_attempts": 2
+      },
+      "output": {
+        "login_pin_message": "$.body.message",
+        "login_pin_response": "$.body"
+      },
+      "command": "http.get",
+      "on_error": "login_pin_transport_error",
+      "http_request": {
+        "url": "https://nsaa-api.rhyoliteprime.com/api/v1/auth/customer/get-login-pin",
+        "query": {
+          "phoneNumber": "$local_phone"
+        },
+        "timeout": "10s"
+      }
+    },
+    {
+      "id": "get_login_pin_result",
+      "type": "terminate",
+      "output": {
+        "action": "get_login_pin",
+        "message": "${coalesce(login_pin_message, \"Your Login PIN could not be retrieved at the moment. Please try again.\")}",
+        "api_success": "${coalesce(login_pin_response.success, false)}"
+      },
+      "status": "success"
+    },
+    {
+      "id": "login_pin_transport_error",
+      "type": "terminate",
+      "output": {
+        "action": "get_login_pin",
+        "message": "${coalesce(error.data.body.message, \"Dear customer, the Login PIN service is temporarily unavailable. Please try again in a few moments.\")}",
+        "success": false,
+        "error_code": "${coalesce(error.code, \"HTTP_ERROR\")}",
+        "error_detail": "${coalesce(error.message, \"Network unreachable\")}",
+        "response_body": "$error.data.body"
+      },
+      "status": "success"
+    },
+    {
+      "id": "call_reset_pin",
+      "next": "reset_pin_result",
+      "type": "command",
+      "label": "Reset Customer PIN API",
+      "retry": {
+        "backoff_ms": 300,
+        "multiplier": 2,
+        "max_attempts": 2
+      },
+      "output": {
+        "reset_pin_message": "$.body.message",
+        "reset_pin_response": "$.body"
+      },
+      "command": "http.get",
+      "on_error": "reset_pin_transport_error",
+      "http_request": {
+        "url": "https://nsaa-api.rhyoliteprime.com/api/v1/auth/customer/reset-pin",
+        "query": {
+          "phoneNumber": "$customer_phone"
+        },
+        "timeout": "10s"
+      }
+    },
+    {
+      "id": "reset_pin_result",
+      "type": "terminate",
+      "output": {
+        "action": "reset_pin",
+        "message": "${coalesce(reset_pin_message, \"Your PIN could not be reset at the moment. Please try again.\")}",
+        "api_success": "${coalesce(reset_pin_response.success, false)}"
+      },
+      "status": "success"
+    },
+    {
+      "id": "reset_pin_transport_error",
+      "type": "terminate",
+      "output": {
+        "action": "reset_pin",
+        "message": "${coalesce(error.data.body.message, \"Dear customer, the PIN reset service is temporarily unavailable. Please try again in a few moments.\")}",
+        "success": false,
+        "error_code": "${coalesce(error.code, \"HTTP_ERROR\")}",
+        "error_detail": "${coalesce(error.message, \"Network unreachable\")}",
+        "response_body": "$error.data.body"
+      },
+      "status": "success"
+    },
+    {
+      "id": "account_old_pin",
+      "next": "check_old_pin_main_menu",
+      "type": "action",
+      "label": "Enter Old PIN",
+      "capability": "",
+      "await_input": true,
+      "prompt_config": {
+        "message": "Change PIN\nEnter Old 4-digit PIN:\n00. Main Menu",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|[0-9]{4})$')",
+        "interaction_type": "pin"
+      },
+      "input_variable": "account_old_pin"
+    },
+    {
+      "id": "check_old_pin_main_menu",
+      "else": "account_new_pin",
+      "then": "main_menu",
+      "type": "if",
+      "label": "Check if User entered 00 for Main Menu",
+      "condition": "to_string(account_old_pin) == '00'"
+    },
+    {
+      "id": "account_new_pin",
+      "next": "check_new_pin_main_menu",
+      "type": "action",
+      "label": "Enter New PIN",
+      "capability": "",
+      "await_input": true,
+      "prompt_config": {
+        "message": "Enter New 4-digit PIN:\n00. Main Menu",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|[0-9]{4})$')",
+        "interaction_type": "pin"
+      },
+      "input_variable": "account_new_pin"
+    },
+    {
+      "id": "check_new_pin_main_menu",
+      "else": "call_change_pin",
+      "then": "main_menu",
+      "type": "if",
+      "label": "Check if User entered 00 for Main Menu",
+      "condition": "to_string(account_new_pin) == '00'"
+    },
+    {
+      "id": "call_change_pin",
+      "next": "change_pin_result",
+      "type": "command",
+      "label": "Change Customer PIN API",
+      "retry": {
+        "backoff_ms": 300,
+        "multiplier": 2,
+        "max_attempts": 2
+      },
+      "output": {
+        "change_pin_message": "$.body.message",
+        "change_pin_response": "$.body"
+      },
+      "command": "http.post",
+      "on_error": "change_pin_transport_error",
+      "http_request": {
+        "url": "https://nsaa-api.rhyoliteprime.com/api/v1/auth/customer/change-pin",
+        "body": {
+          "newPin": "${to_string(account_new_pin)}",
+          "oldPin": "${to_string(account_old_pin)}",
+          "phoneNumber": "$local_phone"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "timeout": "10s"
+      }
+    },
+    {
+      "id": "change_pin_result",
+      "type": "terminate",
+      "output": {
+        "action": "change_pin",
+        "message": "${coalesce(change_pin_message, \"Your PIN could not be changed at the moment. Please try again.\")}",
+        "api_success": "${coalesce(change_pin_response.success, false)}"
+      },
+      "status": "success"
+    },
+    {
+      "id": "change_pin_transport_error",
+      "type": "terminate",
+      "output": {
+        "action": "change_pin",
+        "message": "${coalesce(error.data.body.message, \"Dear customer, the PIN change service is temporarily unavailable. Please try again in a few moments.\")}",
+        "success": false,
+        "error_code": "${coalesce(error.code, \"HTTP_ERROR\")}",
+        "error_detail": "${coalesce(error.message, \"Network unreachable\")}",
+        "response_body": "$error.data.body"
+      },
+      "status": "success"
+    },
+    {
+      "id": "help_support",
+      "type": "terminate",
+      "output": {
+        "action": "help_support",
+        "message": "Customer Care\n1. Contact Us\n2. Feedback\n0. Back"
+      },
+      "status": "success"
+    }
+  ],
+  "version": "1.0",
+  "defaults": {
+    "phoneNo": "0242602262",
+    "provider": "mtn",
+    "service_name": "Chop Money Raffle",
+    "paymentMethod": "Mobile Money",
+    "purchaseChannel": "USSD"
+  },
+  "description": "Chop Money Raffle USSD Service built with Sapo DSL Engine: buy raffle tickets (active raffles -> raffle option -> ticket group -> mobile money payment), view my tickets with raffle stats, weekly upcoming raffles with raffle stats, account PIN services (get/reset/change) and help & support contact info."
+}
