@@ -6,7 +6,7 @@ import {
 import type { User } from '~/../shared/types'
 
 definePageMeta({ layout: 'default' })
-useHead({ title: 'Settings · ShortCodeExpress' })
+useHead({ title: 'Settings · ShortCode Express' })
 
 const { logout } = useAuth()
 const me = ref<User | null>(null)
@@ -71,7 +71,7 @@ function toggleTips() {
     <div class="space-y-5">
       <!-- use case -->
       <section class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
-        <h2 class="text-sm font-bold text-slate-900">How you use ShortCodeExpress</h2>
+        <h2 class="text-sm font-bold text-slate-900">How you use ShortCode Express</h2>
         <p class="mt-0.5 text-xs text-slate-500">Shapes the wording across the app and how new short codes are framed.</p>
         <div class="mt-4 grid gap-3 sm:grid-cols-2">
           <button :disabled="savingUseCase"

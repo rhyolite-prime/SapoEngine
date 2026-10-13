@@ -84,7 +84,7 @@ watch(portCode, (v) => {
   portDebounce = setTimeout(async () => {
     try {
       portAvailability.value = await $api<{ available: boolean; reason?: string; message: string }>(`/api/shortcodes/available`, { params: { code: v.trim() } })
-      if (portAvailability.value?.available) portAvailability.value.message = `${v.trim()} is free to port into ShortCodeExpress`
+      if (portAvailability.value?.available) portAvailability.value.message = `${v.trim()} is free to port into ShortCode Express`
     } finally { portChecking.value = false }
   }, 350)
 })

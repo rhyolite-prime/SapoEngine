@@ -7,7 +7,7 @@ import {
 // through onboarding. No checklist, no account step: pick a code (system,
 // your own, or port from Hubtel / Nalo / Africa's Talking), optionally add a
 // session pack, and pay.
-useHead({ title: 'Get a short code · ShortCodeExpress' })
+useHead({ title: 'Get a short code · ShortCode Express' })
 
 const me = await useRequestFetch()<{ id: string; useCase?: 'merchant' | 'aggregator' | null } | null>('/api/auth/me').catch(() => null)
 const isAggregator = computed(() => me?.useCase === 'aggregator')

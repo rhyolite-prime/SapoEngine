@@ -6,7 +6,7 @@ import {
 import type { User } from '~/../shared/types'
 
 definePageMeta({ layout: 'default' })
-useHead({ title: 'Your profile · ShortCodeExpress' })
+useHead({ title: 'Your profile · ShortCode Express' })
 
 const me = ref<User | null>(null)
 await (async () => { me.value = await useRequestFetch()<User>('/api/auth/me') })()

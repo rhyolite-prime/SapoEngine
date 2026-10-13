@@ -5,7 +5,7 @@ import {
 } from '@heroicons/vue/24/outline'
 import type { ApiKey, ShortCode, WebhookDelivery, WebhookEndpoint } from '~/../shared/types'
 
-useHead({ title: 'Developers · ShortCodeExpress' })
+useHead({ title: 'Developers · ShortCode Express' })
 
 interface WebhookEventDef { id: string; label: string; desc: string }
 

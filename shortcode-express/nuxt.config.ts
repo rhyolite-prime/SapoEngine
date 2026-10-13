@@ -38,7 +38,7 @@ export default defineNuxtConfig({
 
   app: {
     head: {
-      title: 'ShortCodeExpress — Build USSD services visually',
+      title: 'ShortCode Express — Build USSD services visually',
       htmlAttrs: { lang: 'en' },
       meta: [
         { charset: 'utf-8' },
@@ -46,7 +46,7 @@ export default defineNuxtConfig({
         {
           name: 'description',
           content:
-            'ShortCodeExpress: drag-and-drop builder for USSD services powered by the Sapo DSL Engine. Design menus, plug in APIs, version, release and roll back — all visually.',
+            'ShortCode Express: drag-and-drop builder for USSD services powered by the Sapo DSL Engine. Design menus, plug in APIs, version, release and roll back — all visually.',
         },
       ],
       link: [

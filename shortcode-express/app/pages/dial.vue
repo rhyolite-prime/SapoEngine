@@ -2,7 +2,7 @@
 import { SignalIcon, ArrowPathIcon, BoltIcon, ArrowPathRoundedSquareIcon } from '@heroicons/vue/24/outline'
 import type { WebhookDelivery } from '~/../shared/types'
 
-useHead({ title: 'Live dialer · ShortCodeExpress' })
+useHead({ title: 'Live dialer · ShortCode Express' })
 
 interface DialResponse {
   sessionId: string
