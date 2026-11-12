@@ -18,6 +18,6 @@ export default defineNuxtRouteMiddleware((to) => {
   }
 
   if (!cookie.value) {
-    return navigateTo(`/login?redirect=${encodeURIComponent(to.fullPath)}`)
+    //return navigateTo(`/login?redirect=${encodeURIComponent(to.fullPath)}`)
   }
 })

@@ -1,5 +1,3 @@
-
-
 {
   "name": "examples.chop_money_raffle_ussd_service",
   "nodes": [
@@ -248,8 +246,8 @@
       "id": "filter_ticket_groups",
       "next": "prepare_ticket_groups",
       "type": "transform",
-      "label": "Keep only Active Ticket Groups",
       "input": "$group_list",
+      "label": "Keep only Active Ticket Groups",
       "output": "active_group_list",
       "operation": "filter",
       "predicate": "item.isActive != false"
@@ -258,17 +256,17 @@
       "id": "prepare_ticket_groups",
       "next": "check_groups_available",
       "type": "transform",
-      "label": "Build Ticket Options with Quantity and Total Price",
       "input": "$active_group_list",
+      "label": "Build Ticket Options with Quantity and Total Price",
       "output": "ticket_group_list",
-      "operation": "project",
       "mapping": {
         "id": "$item.id",
         "name": "$item.name",
         "quantity": "$item.quantity",
         "unitPrice": "$item.unitPrice",
         "totalPrice": "${to_string(floor(to_int(item.unitPrice * 100, 0) * to_number(item.quantity, 0) / 100)) + '.' + if(mod(to_int(item.unitPrice * 100, 0) * to_number(item.quantity, 0), 100) < 10, '0' + to_string(mod(to_int(item.unitPrice * 100, 0) * to_number(item.quantity, 0), 100)), to_string(mod(to_int(item.unitPrice * 100, 0) * to_number(item.quantity, 0), 100)))}"
-      }
+      },
+      "operation": "project"
     },
     {
       "id": "check_groups_available",
@@ -323,7 +321,7 @@
       "type": "noop",
       "label": "Record Selected Ticket Group and Prepare Purchase Context",
       "assign": {
-        "customer_phone": "${if(starts_with(coalesce(phoneNo, msisdn, \"0242602262\"), \"+233\"), \"233\" + substring(coalesce(phoneNo, msisdn, \"0242602262\"), 4), if(starts_with(coalesce(phoneNo, msisdn, \"0242602262\"), \"0\"), \"233\" + substring(coalesce(phoneNo, msisdn, \"0242602262\"), 1), if(starts_with(coalesce(phoneNo, msisdn, \"0242602262\"), \"233\") && len(coalesce(phoneNo, msisdn, \"0242602262\")) == 12, coalesce(phoneNo, msisdn, \"0242602262\"), if(len(coalesce(phoneNo, msisdn, \"0242602262\")) == 9, \"233\" + coalesce(phoneNo, msisdn, \"0242602262\"), coalesce(phoneNo, msisdn, \"0242602262\")))))}",
+        "customer_phone": "$msisdn",
         "ticket_group_id": "${get(ticket_group_list, '[' + to_string(to_number(group_choice) - 1) + ']', null).id}",
         "ticket_quantity": "${get(ticket_group_list, '[' + to_string(to_number(group_choice) - 1) + ']', null).quantity}",
         "ticket_group_name": "${get(ticket_group_list, '[' + to_string(to_number(group_choice) - 1) + ']', null).name}",
@@ -350,7 +348,7 @@
       "http_request": {
         "url": "https://nsaa-api.rhyoliteprime.com/api/v1/ticket/buy",
         "body": {
-          "provider": "${lower(coalesce(provider, network, \"mtn\"))}",
+          "provider": "${lower(coalesce(network, \"mtn\"))}",
           "raffleId": "$raffle_id",
           "customerPhone": "$customer_phone",
           "paymentMethod": "${coalesce(paymentMethod, \"Mobile Money\")}",
@@ -519,9 +517,9 @@
       "id": "set_tickets_context",
       "next": "call_ticket_summary",
       "type": "noop",
-      "label": "Normalize phone number to 233 format for My Tickets APIs",
+      "label": "Carry the dialing number into the My Tickets API context",
       "assign": {
-        "customer_phone": "${if(starts_with(coalesce(phoneNo, msisdn, \"0242602262\"), \"+233\"), \"233\" + substring(coalesce(phoneNo, msisdn, \"0242602262\"), 4), if(starts_with(coalesce(phoneNo, msisdn, \"0242602262\"), \"0\"), \"233\" + substring(coalesce(phoneNo, msisdn, \"0242602262\"), 1), if(starts_with(coalesce(phoneNo, msisdn, \"0242602262\"), \"233\") && len(coalesce(phoneNo, msisdn, \"0242602262\")) == 12, coalesce(phoneNo, msisdn, \"0242602262\"), if(len(coalesce(phoneNo, msisdn, \"0242602262\")) == 9, \"233\" + coalesce(phoneNo, msisdn, \"0242602262\"), coalesce(phoneNo, msisdn, \"0242602262\")))))}"
+        "customer_phone": "$msisdn"
       }
     },
     {
@@ -843,10 +841,9 @@
       "id": "set_account_context",
       "next": "menu_account",
       "type": "noop",
-      "label": "Normalize phone number for Account APIs",
+      "label": "Carry the dialing number into the Account API context",
       "assign": {
-        "local_phone": "${if(starts_with(coalesce(phoneNo, msisdn, \"0242602262\"), \"+233\"), \"0\" + substring(coalesce(phoneNo, msisdn, \"0242602262\"), 4), if(starts_with(coalesce(phoneNo, msisdn, \"0242602262\"), \"233\") && len(coalesce(phoneNo, msisdn, \"0242602262\")) == 12, \"0\" + substring(coalesce(phoneNo, msisdn, \"0242602262\"), 3), if(starts_with(coalesce(phoneNo, msisdn, \"0242602262\"), \"0\"), coalesce(phoneNo, msisdn, \"0242602262\"), if(len(coalesce(phoneNo, msisdn, \"0242602262\")) == 9, \"0\" + coalesce(phoneNo, msisdn, \"0242602262\"), coalesce(phoneNo, msisdn, \"0242602262\")))))}",
-        "customer_phone": "${if(starts_with(coalesce(phoneNo, msisdn, \"0242602262\"), \"+233\"), \"233\" + substring(coalesce(phoneNo, msisdn, \"0242602262\"), 4), if(starts_with(coalesce(phoneNo, msisdn, \"0242602262\"), \"0\"), \"233\" + substring(coalesce(phoneNo, msisdn, \"0242602262\"), 1), if(starts_with(coalesce(phoneNo, msisdn, \"0242602262\"), \"233\") && len(coalesce(phoneNo, msisdn, \"0242602262\")) == 12, coalesce(phoneNo, msisdn, \"0242602262\"), if(len(coalesce(phoneNo, msisdn, \"0242602262\")) == 9, \"233\" + coalesce(phoneNo, msisdn, \"0242602262\"), coalesce(phoneNo, msisdn, \"0242602262\")))))}"
+        "customer_phone": "$msisdn"
       }
     },
     {
@@ -904,7 +901,7 @@
       "http_request": {
         "url": "https://nsaa-api.rhyoliteprime.com/api/v1/auth/customer/get-login-pin",
         "query": {
-          "phoneNumber": "$local_phone"
+          "phoneNumber": "$msisdn_local"
         },
         "timeout": "10s"
       }
@@ -1046,7 +1043,7 @@
         "body": {
           "newPin": "${to_string(account_new_pin)}",
           "oldPin": "${to_string(account_old_pin)}",
-          "phoneNumber": "$local_phone"
+          "phoneNumber": "$msisdn_local"
         },
         "headers": {
           "Content-Type": "application/json"
@@ -1079,17 +1076,126 @@
     },
     {
       "id": "help_support",
+      "next": "check_help_support_main_menu",
+      "type": "action",
+      "label": "Help and Support Menu",
+      "capability": "",
+      "await_input": true,
+      "prompt_config": {
+        "message": "Customer Care\n1. Contact Us\n2. Feedback\n0. Back\n00. Main Menu",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|[0-2])$')",
+        "interaction_type": "menu"
+      },
+      "input_variable": "help_support_choice"
+    },
+    {
+      "id": "check_help_support_main_menu",
+      "else": "route_help_support",
+      "then": "main_menu",
+      "type": "if",
+      "label": "Check if User entered 00 for Main Menu",
+      "condition": "to_string(help_support_choice) == '00'"
+    },
+    {
+      "id": "route_help_support",
+      "type": "choice",
+      "cases": {
+        "0": "main_menu",
+        "1": "contact_us",
+        "2": "feedback_input"
+      },
+      "label": "Route Help and Support selection",
+      "default": "help_support",
+      "expression": "$help_support_choice"
+    },
+    {
+      "id": "contact_us",
       "type": "terminate",
       "output": {
-        "action": "help_support",
-        "message": "Customer Care\n1. Contact Us\n2. Feedback\n0. Back"
+        "action": "contact_us",
+        "message": "Contact Us\nCall: 02442565444\nWhatsApp: 0244256444\nEmail: info@nsaaplay.com"
+      },
+      "status": "success"
+    },
+    {
+      "id": "feedback_input",
+      "next": "check_feedback_main_menu",
+      "type": "action",
+      "label": "Enter Feedback",
+      "capability": "",
+      "await_input": true,
+      "prompt_config": {
+        "message": "Please enter your feedback:\n00. Main Menu",
+        "timeout": "2m",
+        "input_validation": "is_empty(coalesce(input, '')) == false",
+        "interaction_type": "input"
+      },
+      "input_variable": "support_feedback"
+    },
+    {
+      "id": "check_feedback_main_menu",
+      "else": "call_support_ticket",
+      "then": "main_menu",
+      "type": "if",
+      "label": "Check if User entered 00 for Main Menu",
+      "condition": "to_string(support_feedback) == '00'"
+    },
+    {
+      "id": "call_support_ticket",
+      "next": "support_ticket_result",
+      "type": "command",
+      "label": "Create Support Ticket API",
+      "retry": {
+        "max_attempts": 1
+      },
+      "output": {
+        "support_ticket_message": "$.body.message",
+        "support_ticket_response": "$.body"
+      },
+      "command": "http.post",
+      "on_error": "support_ticket_transport_error",
+      "http_request": {
+        "url": "https://nsaa-api.rhyoliteprime.com/api/v1/support/create-ticket",
+        "body": {
+          "name": "USSD Customer",
+          "email": "${concat(to_string(msisdn), '@nsaaplay.com')}",
+          "source": "ussd",
+          "message": "$support_feedback",
+          "subject": "Chop Money Raffle Feedback",
+          "category": "technical",
+          "phoneNumber": "$msisdn"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "timeout": "10s"
+      }
+    },
+    {
+      "id": "support_ticket_result",
+      "type": "terminate",
+      "output": {
+        "action": "create_support_ticket",
+        "message": "${coalesce(support_ticket_message, \"We could not submit your feedback at the moment. Please try again later.\")}",
+        "success": "${coalesce(support_ticket_response.success, false)}"
+      },
+      "status": "success"
+    },
+    {
+      "id": "support_ticket_transport_error",
+      "type": "terminate",
+      "output": {
+        "action": "create_support_ticket",
+        "message": "${coalesce(error.data.body.message, \"We could not submit your feedback at the moment. Please try again later.\")}",
+        "success": false,
+        "error_code": "${coalesce(error.code, \"HTTP_ERROR\")}"
       },
       "status": "success"
     }
   ],
   "version": "1.0",
   "defaults": {
-    "phoneNo": "0242602262",
     "provider": "mtn",
     "service_name": "Chop Money Raffle",
     "paymentMethod": "Mobile Money",
