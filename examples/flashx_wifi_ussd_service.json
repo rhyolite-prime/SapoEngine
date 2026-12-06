@@ -1240,10 +1240,10 @@
       "await_input": true,
       "input_variable": "graphic_affiliate_choice",
       "prompt_config": {
-        "message": "Earn by referring subscribers!\n1. Join Affiliate Program\n2. My Affiliate Dashboard\n3. Referral Link\n4. Referral Statistics\n5. Earnings & Commissions\n0. Back\n00. Main Menu",
+        "message": "Earn by referring subscribers!\n1. Join Affiliate Program\n2. My Affiliate Dashboard\n3. Referral Link\n4. Earnings & Commissions\n0. Back\n00. Main Menu",
         "interaction_type": "menu",
         "timeout": "2m",
-        "input_validation": "matches(input, '^(00|[0-5])$')"
+        "input_validation": "matches(input, '^(00|[0-4])$')"
       },
       "next": "route_graphic_affiliate"
     },
@@ -1256,8 +1256,7 @@
         "1": "graphic_affiliate_join_menu",
         "2": "graphic_affiliate_dashboard",
         "3": "graphic_referral_link_stub",
-        "4": "graphic_referral_statistics",
-        "5": "graphic_earnings_menu",
+        "4": "graphic_earnings_menu",
         "0": "graphic_newsplus_main_menu",
         "00": "main_menu"
       },
@@ -1284,7 +1283,7 @@
       "label": "Route Affiliate Join Selection",
       "expression": "$graphic_affiliate_join_choice",
       "cases": {
-        "1": "graphic_affiliate_register_stub",
+        "1": "graphic_affiliate_first_name_input",
         "2": "graphic_affiliate_terms_stub",
         "0": "graphic_affiliate_menu",
         "00": "main_menu"
@@ -1292,14 +1291,130 @@
       "default": "graphic_affiliate_join_menu"
     },
     {
-      "id": "graphic_affiliate_register_stub",
+      "id": "graphic_affiliate_first_name_input",
+      "type": "action",
+      "label": "Enter Affiliate Applicant First Name",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "graphic_affiliate_first_name",
+      "prompt_config": {
+        "message": "Enter your first name:\n0. Back\n00. Main Menu",
+        "interaction_type": "input",
+        "timeout": "2m",
+        "input_validation": "input == '0' || input == '00' || is_empty(trim(to_string(input))) == false"
+      },
+      "next": "route_graphic_affiliate_first_name"
+    },
+    {
+      "id": "route_graphic_affiliate_first_name",
+      "type": "choice",
+      "label": "Route Affiliate Applicant First Name",
+      "expression": "$graphic_affiliate_first_name",
+      "cases": {
+        "0": "graphic_affiliate_join_menu",
+        "00": "main_menu"
+      },
+      "default": "graphic_affiliate_last_name_input"
+    },
+    {
+      "id": "graphic_affiliate_last_name_input",
+      "type": "action",
+      "label": "Enter Affiliate Applicant Last Name",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "graphic_affiliate_last_name",
+      "prompt_config": {
+        "message": "Enter your last name:\n0. Back\n00. Main Menu",
+        "interaction_type": "input",
+        "timeout": "2m",
+        "input_validation": "input == '0' || input == '00' || is_empty(trim(to_string(input))) == false"
+      },
+      "next": "route_graphic_affiliate_last_name"
+    },
+    {
+      "id": "route_graphic_affiliate_last_name",
+      "type": "choice",
+      "label": "Route Affiliate Applicant Last Name",
+      "expression": "$graphic_affiliate_last_name",
+      "cases": {
+        "0": "graphic_affiliate_first_name_input",
+        "00": "main_menu"
+      },
+      "default": "graphic_affiliate_email_input"
+    },
+    {
+      "id": "graphic_affiliate_email_input",
+      "type": "action",
+      "label": "Enter Affiliate Applicant Email",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "graphic_affiliate_email",
+      "prompt_config": {
+        "message": "Enter your email address:\n0. Back\n00. Main Menu",
+        "interaction_type": "input",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|0|[^@ ]+@[^@ ]+[.][^@ ]+)$')"
+      },
+      "next": "route_graphic_affiliate_email"
+    },
+    {
+      "id": "route_graphic_affiliate_email",
+      "type": "choice",
+      "label": "Route Affiliate Applicant Email",
+      "expression": "$graphic_affiliate_email",
+      "cases": {
+        "0": "graphic_affiliate_last_name_input",
+        "00": "main_menu"
+      },
+      "default": "graphic_affiliate_submit_application"
+    },
+    {
+      "id": "graphic_affiliate_submit_application",
+      "type": "command",
+      "label": "Submit Graphic News Plus Affiliate Application",
+      "command": "http.post",
+      "http_request": {
+        "url": "https://api.graphicnewsplus.com/api/v1/affiliate/submit-application",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "firstName": "$graphic_affiliate_first_name",
+          "lastName": "$graphic_affiliate_last_name",
+          "email": "$graphic_affiliate_email",
+          "phoneNo": "$msisdn"
+        },
+        "timeout": "15s"
+      },
+      "output": {
+        "affiliate_application_response": "$.body",
+        "affiliate_application_message": "$.body.message"
+      },
+      "next": "graphic_affiliate_application_result",
+      "on_error": "graphic_affiliate_application_error"
+    },
+    {
+      "id": "graphic_affiliate_application_result",
       "type": "terminate",
-      "label": "Affiliate Registration Placeholder",
+      "label": "Display Affiliate Application Response",
+      "status": "success",
+      "output": {
+        "action": "graphic_affiliate_register",
+        "success": "${coalesce(affiliate_application_response.success, false)}",
+        "message": "${coalesce(affiliate_application_message, \"Your application was submitted successfully. We'll review it and get back to you shortly\")}",
+        "phoneNo": "$msisdn"
+      }
+    },
+    {
+      "id": "graphic_affiliate_application_error",
+      "type": "terminate",
+      "label": "Affiliate Application API Error",
       "status": "success",
       "output": {
         "action": "graphic_affiliate_register",
         "success": false,
-        "message": "Affiliate registration flow and API details are not available yet."
+        "message": "${coalesce(error.data.body.message, \"Unable to submit your affiliate application. Please try again later.\")}",
+        "error_code": "${coalesce(error.code, \"HTTP_ERROR\")}"
       }
     },
     {
@@ -1362,32 +1477,6 @@
         "success": false,
         "message": "Commission history data is not available yet."
       }
-    },
-    {
-      "id": "graphic_referral_statistics",
-      "type": "action",
-      "label": "Graphic News Plus Referral Statistics",
-      "capability": "",
-      "await_input": true,
-      "input_variable": "graphic_referral_stats_choice",
-      "prompt_config": {
-        "message": "Referral Statistics\nReferrals: 25\nActive: 18\nPending: 7\n0. Back\n00. Main Menu",
-        "interaction_type": "menu",
-        "timeout": "2m",
-        "input_validation": "matches(input, '^(00|0)$')"
-      },
-      "next": "route_graphic_referral_stats"
-    },
-    {
-      "id": "route_graphic_referral_stats",
-      "type": "choice",
-      "label": "Route Referral Statistics Back",
-      "expression": "$graphic_referral_stats_choice",
-      "cases": {
-        "0": "graphic_affiliate_menu",
-        "00": "main_menu"
-      },
-      "default": "graphic_referral_statistics"
     },
     {
       "id": "graphic_earnings_menu",
