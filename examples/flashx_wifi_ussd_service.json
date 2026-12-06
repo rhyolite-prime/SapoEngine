@@ -13,10 +13,10 @@
       "await_input": true,
       "input_variable": "main_menu_choice",
       "prompt_config": {
-        "message": "Welcome to FlashX WiFi\n1. Buy Internet Plan\n2. Check Balance\n3. Manage Account\n4. Customer Support",
+        "message": "Welcome to FlashX WiFi\n1. Buy Internet Plan\n2. Check Balance\n3. Manage Account\n4. Extra Services\n5. Customer Support",
         "interaction_type": "menu",
         "timeout": "2m",
-        "input_validation": "matches(input, '^[1-4]$')"
+        "input_validation": "matches(input, '^[1-5]$')"
       },
       "next": "route_main_menu"
     },
@@ -27,9 +27,10 @@
       "expression": "$main_menu_choice",
       "cases": {
         "1": "buy_plan_menu",
-        "2": "check_balance_stub",
+        "2": "normalize_balance_msisdn",
         "3": "manage_account_menu",
-        "4": "contact_us"
+        "4": "extra_services_menu",
+        "5": "contact_us"
       },
       "default": "main_menu"
     },
@@ -430,15 +431,65 @@
       }
     },
     {
-      "id": "check_balance_stub",
+      "id": "normalize_balance_msisdn",
+      "type": "noop",
+      "label": "Normalize Dialer MSISDN for Balance API",
+      "assign": {
+        "balance_msisdn": "${if(starts_with(to_string(msisdn), \"+233\"), \"0\" + substring(to_string(msisdn), 4), if(starts_with(to_string(msisdn), \"233\"), \"0\" + substring(to_string(msisdn), 3), to_string(msisdn)))}"
+      },
+      "next": "check_balance"
+    },
+    {
+      "id": "check_balance",
+      "type": "command",
+      "label": "Check FlashX Balance API",
+      "command": "http.get",
+      "http_request": {
+        "url": "https://api.getflashx.com/ussd/balance",
+        "query": {
+          "phone": "$balance_msisdn"
+        },
+        "headers": {
+          "Accept": "application/json"
+        },
+        "timeout": "15s"
+      },
+      "output": {
+        "balance_response": "$.body",
+        "balance_message": "$.body.message",
+        "balance_data": "$.body.data"
+      },
+      "next": "check_balance_result",
+      "on_error": "check_balance_transport_error",
+      "retry": {
+        "max_attempts": 2,
+        "backoff_ms": 300,
+        "multiplier": 2
+      }
+    },
+    {
+      "id": "check_balance_result",
       "type": "terminate",
-      "label": "Check Balance API Placeholder",
+      "label": "Display FlashX Balance Response",
+      "status": "success",
+      "output": {
+        "action": "check_balance",
+        "success": "${coalesce(balance_response.success, false)}",
+        "msisdn": "$balance_msisdn",
+        "message": "${coalesce(balance_message, \"Unable to retrieve your balance. Please try again later.\")}",
+        "data": "$balance_data"
+      }
+    },
+    {
+      "id": "check_balance_transport_error",
+      "type": "terminate",
+      "label": "Balance API Transport Error",
       "status": "success",
       "output": {
         "action": "check_balance",
         "success": false,
-        "msisdn": "$msisdn",
-        "message": "Balance check is not configured yet. Magma Net API request and response details are pending."
+        "message": "${coalesce(error.data.body.message, \"The balance service is temporarily unavailable. Please try again later.\")}",
+        "error_code": "${coalesce(error.code, \"HTTP_ERROR\")}"
       }
     },
     {
@@ -513,6 +564,936 @@
         "action": "pending_payments",
         "success": false,
         "message": "Pending Payments is not configured yet. Account API and flow details are pending."
+      }
+    },
+    {
+      "id": "extra_services_menu",
+      "type": "action",
+      "label": "Extra Services Menu",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "extra_services_choice",
+      "prompt_config": {
+        "message": "Extra Services\n1. WAEC Results Voucher\n2. Graphic NewsPlus\n0. Back\n00. Main Menu",
+        "interaction_type": "menu",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|[0-2])$')"
+      },
+      "next": "route_extra_services"
+    },
+    {
+      "id": "route_extra_services",
+      "type": "choice",
+      "label": "Route Extra Services Selection",
+      "expression": "$extra_services_choice",
+      "cases": {
+        "1": "waec_results_menu",
+        "2": "graphic_newsplus_main_menu",
+        "0": "main_menu",
+        "00": "main_menu"
+      },
+      "default": "extra_services_menu"
+    },
+    {
+      "id": "waec_results_menu",
+      "type": "action",
+      "label": "WAEC Results Voucher Menu",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "waec_results_choice",
+      "prompt_config": {
+        "message": "WAEC Results Voucher\n1. Buy Results Checker\n2. Retrieve Lost Voucher\n3. Become a Wholesaler\n0. Back\n00. Main Menu",
+        "interaction_type": "menu",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|[0-3])$')"
+      },
+      "next": "route_waec_results"
+    },
+    {
+      "id": "route_waec_results",
+      "type": "choice",
+      "label": "Route WAEC Results Voucher Selection",
+      "expression": "$waec_results_choice",
+      "cases": {
+        "1": "buy_results_checker_menu",
+        "2": "waec_transaction_id_input",
+        "3": "waec_merchant_name_input",
+        "0": "extra_services_menu",
+        "00": "main_menu"
+      },
+      "default": "waec_results_menu"
+    },
+    {
+      "id": "buy_results_checker_menu",
+      "type": "action",
+      "label": "Buy Results Checker Menu",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "buy_results_checker_choice",
+      "prompt_config": {
+        "message": "Buy Results Checker\n1. Buy For Self\n2. Buy In Bulk (Wholesaler PIN required)\n3. Affilliate Reseller (Earn Instantly)\n0. Back\n00. Main Menu",
+        "interaction_type": "menu",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|[0-3])$')"
+      },
+      "next": "route_buy_results_checker"
+    },
+    {
+      "id": "route_buy_results_checker",
+      "type": "choice",
+      "label": "Route Buy Results Checker Selection",
+      "expression": "$buy_results_checker_choice",
+      "cases": {
+        "1": "buy_for_self_menu",
+        "2": "waec_bulk_pin_input",
+        "3": "waec_affiliate_stub",
+        "0": "waec_results_menu",
+        "00": "main_menu"
+      },
+      "default": "buy_results_checker_menu"
+    },
+    {
+      "id": "buy_for_self_menu",
+      "type": "action",
+      "label": "Buy For Self Exam Menu",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "waec_exam_choice",
+      "prompt_config": {
+        "message": "Buy For Self\n1. BECE\n2. WASSCE & NOV/DEC\n0. Back\n00. Main Menu",
+        "interaction_type": "menu",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|[0-2])$')"
+      },
+      "next": "route_buy_for_self"
+    },
+    {
+      "id": "route_buy_for_self",
+      "type": "choice",
+      "label": "Route Exam Type Selection",
+      "expression": "$waec_exam_choice",
+      "cases": {
+        "1": "set_bece_exam_type",
+        "2": "set_wassce_exam_type",
+        "0": "buy_results_checker_menu",
+        "00": "main_menu"
+      },
+      "default": "buy_for_self_menu"
+    },
+    {
+      "id": "set_bece_exam_type",
+      "type": "noop",
+      "label": "Set BECE Exam Type",
+      "assign": {
+        "exam_type": "BECE"
+      },
+      "next": "waec_purchase_summary"
+    },
+    {
+      "id": "set_wassce_exam_type",
+      "type": "noop",
+      "label": "Set WASSCE and NOV/DEC Exam Type",
+      "assign": {
+        "exam_type": "WASSCE & NOV/DEC"
+      },
+      "next": "waec_purchase_summary"
+    },
+    {
+      "id": "waec_purchase_summary",
+      "type": "action",
+      "label": "WAEC Voucher Purchase Summary",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "waec_summary_choice",
+      "prompt_config": {
+        "message": "Purchase Summary\nExam Type: ${exam_type}\nSub Total: GHS 28.00\nDiscount: GHS 3.00\nTotal: GHS 25.00\n1. Confirm\n0. Back\n00. Main Menu",
+        "interaction_type": "menu",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|0|1)$')"
+      },
+      "next": "route_waec_purchase_summary"
+    },
+    {
+      "id": "route_waec_purchase_summary",
+      "type": "choice",
+      "label": "Route WAEC Purchase Summary Selection",
+      "expression": "$waec_summary_choice",
+      "cases": {
+        "1": "waec_sell_ussd",
+        "0": "buy_for_self_menu",
+        "00": "main_menu"
+      },
+      "default": "waec_purchase_summary"
+    },
+    {
+      "id": "waec_sell_ussd",
+      "type": "command",
+      "label": "Initialize WAEC USSD Bill Prompt",
+      "command": "http.post",
+      "http_request": {
+        "url": "https://erp-api.rhyoliteprime.com/api/v1/pos/ussd/sell",
+        "headers": {
+          "ClientId": "ceQlCEgRYWds",
+          "ClientSecret": "ZmCEESPQBouBwFnvarMS",
+          "Content-Type": "application/json",
+          "Accept": "application/json"
+        },
+        "body": {
+          "serviceId": "fc08f356-2e47-d0fb-84b5-6cf23ceba37d",
+          "phoneNo": "$msisdn",
+          "provider": "${lower(coalesce(network, provider, \"mtn\"))}",
+          "metaData": "$exam_type"
+        },
+        "timeout": "15s"
+      },
+      "output": {
+        "waec_sell_response": "$.body",
+        "waec_sell_message": "$.body.message"
+      },
+      "next": "waec_sell_result",
+      "on_error": "waec_sell_transport_error"
+    },
+    {
+      "id": "waec_sell_result",
+      "type": "terminate",
+      "label": "Display WAEC Bill Prompt Response",
+      "status": "success",
+      "output": {
+        "action": "waec_voucher_purchase",
+        "success": "${coalesce(waec_sell_response.success, false)}",
+        "message": "${coalesce(waec_sell_message, \"Your WAEC voucher payment prompt has been initiated.\")}",
+        "examType": "$exam_type",
+        "phoneNo": "$msisdn"
+      }
+    },
+    {
+      "id": "waec_sell_transport_error",
+      "type": "terminate",
+      "label": "WAEC Bill Prompt API Error",
+      "status": "success",
+      "output": {
+        "action": "waec_voucher_purchase",
+        "success": false,
+        "message": "${coalesce(error.data.body.message, \"Unable to initiate the WAEC voucher payment prompt. Please try again later.\")}",
+        "error_code": "${coalesce(error.code, \"HTTP_ERROR\")}",
+        "examType": "$exam_type"
+      }
+    },
+    {
+      "id": "waec_transaction_id_input",
+      "type": "action",
+      "label": "Enter WAEC Purchase Transaction ID",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "waec_transaction_id",
+      "prompt_config": {
+        "message": "Enter the transaction ID:\n0. Back\n00. Main Menu",
+        "interaction_type": "input",
+        "timeout": "2m",
+        "input_validation": "input == '0' || input == '00' || is_empty(trim(to_string(input))) == false"
+      },
+      "next": "route_waec_transaction_id"
+    },
+    {
+      "id": "route_waec_transaction_id",
+      "type": "choice",
+      "label": "Route WAEC Transaction ID Input",
+      "expression": "$waec_transaction_id",
+      "cases": {
+        "0": "waec_results_menu",
+        "00": "main_menu"
+      },
+      "default": "waec_purchase_phone_input"
+    },
+    {
+      "id": "waec_purchase_phone_input",
+      "type": "action",
+      "label": "Enter Purchase Phone Number",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "waec_purchase_phone",
+      "prompt_config": {
+        "message": "Enter the phone number used to make the purchase:\n0. Back\n00. Main Menu",
+        "interaction_type": "input",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|0|0[0-9]{9}|233[0-9]{9}|[+]233[0-9]{9})$')"
+      },
+      "next": "route_waec_purchase_phone"
+    },
+    {
+      "id": "route_waec_purchase_phone",
+      "type": "choice",
+      "label": "Route WAEC Purchase Phone Input",
+      "expression": "$waec_purchase_phone",
+      "cases": {
+        "0": "waec_transaction_id_input",
+        "00": "main_menu"
+      },
+      "default": "waec_recovery_pending"
+    },
+    {
+      "id": "waec_recovery_pending",
+      "type": "terminate",
+      "label": "Voucher Recovery API Placeholder",
+      "status": "success",
+      "output": {
+        "action": "waec_recover_voucher",
+        "success": false,
+        "transactionId": "$waec_transaction_id",
+        "phoneNo": "$waec_purchase_phone",
+        "message": "Voucher recovery API details have not been provided yet. Your transaction details were not submitted."
+      }
+    },
+    {
+      "id": "waec_merchant_name_input",
+      "type": "action",
+      "label": "Enter Wholesaler Name",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "waec_merchant_name",
+      "prompt_config": {
+        "message": "Enter your name:\n0. Back\n00. Main Menu",
+        "interaction_type": "input",
+        "timeout": "2m",
+        "input_validation": "input == '0' || input == '00' || len(trim(to_string(input))) >= 2"
+      },
+      "next": "route_waec_merchant_name"
+    },
+    {
+      "id": "route_waec_merchant_name",
+      "type": "choice",
+      "label": "Route Wholesaler Name Input",
+      "expression": "$waec_merchant_name",
+      "cases": {
+        "0": "waec_results_menu",
+        "00": "main_menu"
+      },
+      "default": "waec_merchant_email_input"
+    },
+    {
+      "id": "waec_merchant_email_input",
+      "type": "action",
+      "label": "Enter Wholesaler Email",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "waec_merchant_email",
+      "prompt_config": {
+        "message": "Enter your email address:\n0. Back\n00. Main Menu",
+        "interaction_type": "input",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|0|[^@ ]+@[^@ ]+[.][^@ ]+)$')"
+      },
+      "next": "route_waec_merchant_email"
+    },
+    {
+      "id": "route_waec_merchant_email",
+      "type": "choice",
+      "label": "Route Wholesaler Email Input",
+      "expression": "$waec_merchant_email",
+      "cases": {
+        "0": "waec_merchant_name_input",
+        "00": "main_menu"
+      },
+      "default": "waec_create_merchant"
+    },
+    {
+      "id": "waec_create_merchant",
+      "type": "command",
+      "label": "Register FlashX WAEC Wholesaler",
+      "command": "http.post",
+      "http_request": {
+        "url": "https://erp-api.rhyoliteprime.com/api/v1/pos/merchant-registration",
+        "headers": {
+          "ClientId": "ceQlCEgRYWds",
+          "ClientSecret": "ZmCEESPQBouBwFnvarMS",
+          "Content-Type": "application/json",
+          "Accept": "application/json"
+        },
+        "body": {
+          "merchantName": "$waec_merchant_name",
+          "phoneNumber": "$msisdn",
+          "email": "$waec_merchant_email"
+        },
+        "timeout": "15s"
+      },
+      "output": {
+        "merchant_registration_response": "$.body",
+        "merchant_registration_message": "$.body.message"
+      },
+      "next": "waec_create_merchant_result",
+      "on_error": "waec_create_merchant_error"
+    },
+    {
+      "id": "waec_create_merchant_result",
+      "type": "terminate",
+      "label": "Display Merchant Registration Response",
+      "status": "success",
+      "output": {
+        "action": "waec_merchant_registration",
+        "success": "${coalesce(merchant_registration_response.success, false)}",
+        "message": "${coalesce(merchant_registration_message, \"Your merchant registration request has been processed.\")}",
+        "phoneNo": "$msisdn"
+      }
+    },
+    {
+      "id": "waec_create_merchant_error",
+      "type": "terminate",
+      "label": "Merchant Registration API Error",
+      "status": "success",
+      "output": {
+        "action": "waec_merchant_registration",
+        "success": false,
+        "message": "${coalesce(error.data.body.message, \"Unable to register your merchant account. Please try again later.\")}",
+        "error_code": "${coalesce(error.code, \"HTTP_ERROR\")}"
+      }
+    },
+    {
+      "id": "waec_bulk_pin_input",
+      "type": "action",
+      "label": "Enter Wholesaler PIN",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "waec_bulk_pin",
+      "prompt_config": {
+        "message": "Enter your Wholesaler PIN:\n0. Back\n00. Main Menu",
+        "interaction_type": "pin",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|0|[0-9]+)$')"
+      },
+      "next": "route_waec_bulk_pin"
+    },
+    {
+      "id": "route_waec_bulk_pin",
+      "type": "choice",
+      "label": "Route Wholesaler PIN Input",
+      "expression": "$waec_bulk_pin",
+      "cases": {
+        "0": "buy_results_checker_menu",
+        "00": "main_menu"
+      },
+      "default": "waec_bulk_purchase_stub"
+    },
+    {
+      "id": "waec_bulk_purchase_stub",
+      "type": "terminate",
+      "label": "Bulk Purchase API Placeholder",
+      "status": "success",
+      "output": {
+        "action": "waec_bulk_purchase",
+        "success": false,
+        "message": "Bulk WAEC purchase cannot be completed yet; PIN validation and bulk purchase API details are pending."
+      }
+    },
+    {
+      "id": "waec_affiliate_stub",
+      "type": "terminate",
+      "label": "WAEC Affiliate Reseller Placeholder",
+      "status": "success",
+      "output": {
+        "action": "waec_affiliate_reseller",
+        "success": false,
+        "message": "WAEC Affiliate Reseller setup details are not available yet."
+      }
+    },
+    {
+      "id": "graphic_newsplus_main_menu",
+      "type": "action",
+      "label": "Graphic News Plus Main Menu",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "graphic_newsplus_choice",
+      "prompt_config": {
+        "message": "Welcome to Graphic News Plus\n1. Newspapers\n2. Combo Packages\n3. Affiliate Program\n4. My Account\n5. Help\n0. Back\n00. Main Menu",
+        "interaction_type": "menu",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|[0-5])$')"
+      },
+      "next": "route_graphic_newsplus"
+    },
+    {
+      "id": "route_graphic_newsplus",
+      "type": "choice",
+      "label": "Route Graphic News Plus Selection",
+      "expression": "$graphic_newsplus_choice",
+      "cases": {
+        "1": "graphic_newspaper_menu",
+        "2": "graphic_combo_menu",
+        "3": "graphic_affiliate_menu",
+        "4": "graphic_my_account_stub",
+        "5": "graphic_help_stub",
+        "0": "extra_services_menu",
+        "00": "main_menu"
+      },
+      "default": "graphic_newsplus_main_menu"
+    },
+    {
+      "id": "graphic_newspaper_menu",
+      "type": "action",
+      "label": "Select Graphic Newspaper",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "graphic_newspaper_choice",
+      "prompt_config": {
+        "message": "Select Newspaper\n1. Daily Graphic\n2. The Mirror\n3. Graphic Business\n4. Graphic Showbiz\n5. Junior Graphic\n6. Graphic Archives\n0. Back\n00. Main Menu",
+        "interaction_type": "menu",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|[0-6])$')"
+      },
+      "next": "route_graphic_newspaper"
+    },
+    {
+      "id": "set_newspaper_daily_graphic",
+      "type": "noop",
+      "label": "Set Newspaper: Daily Graphic",
+      "assign": {
+        "selected_newspaper": "Daily Graphic"
+      },
+      "next": "graphic_newspaper_pending"
+    },
+    {
+      "id": "set_newspaper_the_mirror",
+      "type": "noop",
+      "label": "Set Newspaper: The Mirror",
+      "assign": {
+        "selected_newspaper": "The Mirror"
+      },
+      "next": "graphic_newspaper_pending"
+    },
+    {
+      "id": "set_newspaper_graphic_business",
+      "type": "noop",
+      "label": "Set Newspaper: Graphic Business",
+      "assign": {
+        "selected_newspaper": "Graphic Business"
+      },
+      "next": "graphic_newspaper_pending"
+    },
+    {
+      "id": "set_newspaper_graphic_showbiz",
+      "type": "noop",
+      "label": "Set Newspaper: Graphic Showbiz",
+      "assign": {
+        "selected_newspaper": "Graphic Showbiz"
+      },
+      "next": "graphic_newspaper_pending"
+    },
+    {
+      "id": "set_newspaper_junior_graphic",
+      "type": "noop",
+      "label": "Set Newspaper: Junior Graphic",
+      "assign": {
+        "selected_newspaper": "Junior Graphic"
+      },
+      "next": "graphic_newspaper_pending"
+    },
+    {
+      "id": "set_newspaper_graphic_archives",
+      "type": "noop",
+      "label": "Set Newspaper: Graphic Archives",
+      "assign": {
+        "selected_newspaper": "Graphic Archives"
+      },
+      "next": "graphic_newspaper_pending"
+    },
+    {
+      "id": "route_graphic_newspaper",
+      "type": "choice",
+      "label": "Route Newspaper Selection",
+      "expression": "$graphic_newspaper_choice",
+      "cases": {
+        "0": "graphic_newsplus_main_menu",
+        "00": "main_menu",
+        "1": "set_newspaper_daily_graphic",
+        "2": "set_newspaper_the_mirror",
+        "3": "set_newspaper_graphic_business",
+        "4": "set_newspaper_graphic_showbiz",
+        "5": "set_newspaper_junior_graphic",
+        "6": "set_newspaper_graphic_archives"
+      },
+      "default": "graphic_newspaper_menu"
+    },
+    {
+      "id": "graphic_newspaper_pending",
+      "type": "terminate",
+      "label": "Newspaper Purchase Placeholder",
+      "status": "success",
+      "output": {
+        "action": "graphic_newspaper_purchase",
+        "success": false,
+        "message": "Purchase details for ${selected_newspaper} are not configured yet.",
+        "newspaper": "$selected_newspaper"
+      }
+    },
+    {
+      "id": "graphic_combo_menu",
+      "type": "action",
+      "label": "Select Graphic Combo Package",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "graphic_combo_choice",
+      "prompt_config": {
+        "message": "Select Package\n1. Special\n2. Diva\n3. Corporate\n4. Lifestyle\n5. Family\n6. Suave\n7. Combo\n0. Back\n00. Main Menu",
+        "interaction_type": "menu",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|[0-7])$')"
+      },
+      "next": "route_graphic_combo"
+    },
+    {
+      "id": "set_combo_special",
+      "type": "noop",
+      "label": "Set Combo Package: Special",
+      "assign": {
+        "selected_combo_package": "Special"
+      },
+      "next": "graphic_combo_pending"
+    },
+    {
+      "id": "set_combo_diva",
+      "type": "noop",
+      "label": "Set Combo Package: Diva",
+      "assign": {
+        "selected_combo_package": "Diva"
+      },
+      "next": "graphic_combo_pending"
+    },
+    {
+      "id": "set_combo_corporate",
+      "type": "noop",
+      "label": "Set Combo Package: Corporate",
+      "assign": {
+        "selected_combo_package": "Corporate"
+      },
+      "next": "graphic_combo_pending"
+    },
+    {
+      "id": "set_combo_lifestyle",
+      "type": "noop",
+      "label": "Set Combo Package: Lifestyle",
+      "assign": {
+        "selected_combo_package": "Lifestyle"
+      },
+      "next": "graphic_combo_pending"
+    },
+    {
+      "id": "set_combo_family",
+      "type": "noop",
+      "label": "Set Combo Package: Family",
+      "assign": {
+        "selected_combo_package": "Family"
+      },
+      "next": "graphic_combo_pending"
+    },
+    {
+      "id": "set_combo_suave",
+      "type": "noop",
+      "label": "Set Combo Package: Suave",
+      "assign": {
+        "selected_combo_package": "Suave"
+      },
+      "next": "graphic_combo_pending"
+    },
+    {
+      "id": "set_combo_combo",
+      "type": "noop",
+      "label": "Set Combo Package: Combo",
+      "assign": {
+        "selected_combo_package": "Combo"
+      },
+      "next": "graphic_combo_pending"
+    },
+    {
+      "id": "route_graphic_combo",
+      "type": "choice",
+      "label": "Route Combo Package Selection",
+      "expression": "$graphic_combo_choice",
+      "cases": {
+        "0": "graphic_newsplus_main_menu",
+        "00": "main_menu",
+        "1": "set_combo_special",
+        "2": "set_combo_diva",
+        "3": "set_combo_corporate",
+        "4": "set_combo_lifestyle",
+        "5": "set_combo_family",
+        "6": "set_combo_suave",
+        "7": "set_combo_combo"
+      },
+      "default": "graphic_combo_menu"
+    },
+    {
+      "id": "graphic_combo_pending",
+      "type": "terminate",
+      "label": "Combo Package Purchase Placeholder",
+      "status": "success",
+      "output": {
+        "action": "graphic_combo_purchase",
+        "success": false,
+        "message": "Purchase details for the ${selected_combo_package} package are not configured yet.",
+        "package": "$selected_combo_package"
+      }
+    },
+    {
+      "id": "graphic_affiliate_menu",
+      "type": "action",
+      "label": "Graphic News Plus Affiliate Program Menu",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "graphic_affiliate_choice",
+      "prompt_config": {
+        "message": "Earn by referring subscribers!\n1. Join Affiliate Program\n2. My Affiliate Dashboard\n3. Referral Link\n4. Referral Statistics\n5. Earnings & Commissions\n0. Back\n00. Main Menu",
+        "interaction_type": "menu",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|[0-5])$')"
+      },
+      "next": "route_graphic_affiliate"
+    },
+    {
+      "id": "route_graphic_affiliate",
+      "type": "choice",
+      "label": "Route Affiliate Program Selection",
+      "expression": "$graphic_affiliate_choice",
+      "cases": {
+        "1": "graphic_affiliate_join_menu",
+        "2": "graphic_affiliate_dashboard",
+        "3": "graphic_referral_link_stub",
+        "4": "graphic_referral_statistics",
+        "5": "graphic_earnings_menu",
+        "0": "graphic_newsplus_main_menu",
+        "00": "main_menu"
+      },
+      "default": "graphic_affiliate_menu"
+    },
+    {
+      "id": "graphic_affiliate_join_menu",
+      "type": "action",
+      "label": "Join Graphic News Plus Affiliate Program",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "graphic_affiliate_join_choice",
+      "prompt_config": {
+        "message": "Become a Graphic News Plus\nAffiliate and earn commissions\nfrom referrals.\n\n1. Register\n2. Program Terms\n0. Back\n00. Main Menu",
+        "interaction_type": "menu",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|[0-2])$')"
+      },
+      "next": "route_graphic_affiliate_join"
+    },
+    {
+      "id": "route_graphic_affiliate_join",
+      "type": "choice",
+      "label": "Route Affiliate Join Selection",
+      "expression": "$graphic_affiliate_join_choice",
+      "cases": {
+        "1": "graphic_affiliate_register_stub",
+        "2": "graphic_affiliate_terms_stub",
+        "0": "graphic_affiliate_menu",
+        "00": "main_menu"
+      },
+      "default": "graphic_affiliate_join_menu"
+    },
+    {
+      "id": "graphic_affiliate_register_stub",
+      "type": "terminate",
+      "label": "Affiliate Registration Placeholder",
+      "status": "success",
+      "output": {
+        "action": "graphic_affiliate_register",
+        "success": false,
+        "message": "Affiliate registration flow and API details are not available yet."
+      }
+    },
+    {
+      "id": "graphic_affiliate_terms_stub",
+      "type": "terminate",
+      "label": "Affiliate Program Terms Placeholder",
+      "status": "success",
+      "output": {
+        "action": "graphic_affiliate_terms",
+        "success": false,
+        "message": "Graphic News Plus Affiliate Program terms have not been provided yet."
+      }
+    },
+    {
+      "id": "graphic_affiliate_dashboard",
+      "type": "action",
+      "label": "Graphic News Plus Affiliate Dashboard",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "graphic_dashboard_choice",
+      "prompt_config": {
+        "message": "Affiliate Dashboard\n\nReferrals: 25\nActive: 18\nPending: 7\nEarnings: GHS 250.00\n\n1. Referral Details\n2. Commission History\n0. Back\n00. Main Menu",
+        "interaction_type": "menu",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|[0-2])$')"
+      },
+      "next": "route_graphic_dashboard"
+    },
+    {
+      "id": "route_graphic_dashboard",
+      "type": "choice",
+      "label": "Route Affiliate Dashboard Selection",
+      "expression": "$graphic_dashboard_choice",
+      "cases": {
+        "1": "graphic_referral_details_stub",
+        "2": "graphic_commission_history_stub",
+        "0": "graphic_affiliate_menu",
+        "00": "main_menu"
+      },
+      "default": "graphic_affiliate_dashboard"
+    },
+    {
+      "id": "graphic_referral_details_stub",
+      "type": "terminate",
+      "label": "Affiliate Referral Details Placeholder",
+      "status": "success",
+      "output": {
+        "action": "graphic_referral_details",
+        "success": false,
+        "message": "Referral detail data is not available yet."
+      }
+    },
+    {
+      "id": "graphic_commission_history_stub",
+      "type": "terminate",
+      "label": "Affiliate Commission History Placeholder",
+      "status": "success",
+      "output": {
+        "action": "graphic_commission_history",
+        "success": false,
+        "message": "Commission history data is not available yet."
+      }
+    },
+    {
+      "id": "graphic_referral_statistics",
+      "type": "action",
+      "label": "Graphic News Plus Referral Statistics",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "graphic_referral_stats_choice",
+      "prompt_config": {
+        "message": "Referral Statistics\nReferrals: 25\nActive: 18\nPending: 7\n0. Back\n00. Main Menu",
+        "interaction_type": "menu",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|0)$')"
+      },
+      "next": "route_graphic_referral_stats"
+    },
+    {
+      "id": "route_graphic_referral_stats",
+      "type": "choice",
+      "label": "Route Referral Statistics Back",
+      "expression": "$graphic_referral_stats_choice",
+      "cases": {
+        "0": "graphic_affiliate_menu",
+        "00": "main_menu"
+      },
+      "default": "graphic_referral_statistics"
+    },
+    {
+      "id": "graphic_earnings_menu",
+      "type": "action",
+      "label": "Graphic News Plus Earnings and Commissions Menu",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "graphic_earnings_choice",
+      "prompt_config": {
+        "message": "Earnings & Commissions\n1. Available Balance\n2. Pending Commissions\n3. Transaction History\n4. Commission Rates\n0. Back\n00. Main Menu",
+        "interaction_type": "menu",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|[0-4])$')"
+      },
+      "next": "route_graphic_earnings"
+    },
+    {
+      "id": "route_graphic_earnings",
+      "type": "choice",
+      "label": "Route Earnings and Commissions Selection",
+      "expression": "$graphic_earnings_choice",
+      "cases": {
+        "1": "graphic_available_balance_stub",
+        "2": "graphic_pending_commissions_stub",
+        "3": "graphic_transaction_history_stub",
+        "4": "graphic_commission_rates_stub",
+        "0": "graphic_affiliate_menu",
+        "00": "main_menu"
+      },
+      "default": "graphic_earnings_menu"
+    },
+    {
+      "id": "graphic_available_balance_stub",
+      "type": "terminate",
+      "label": "Available Balance Placeholder",
+      "status": "success",
+      "output": {
+        "action": "graphic_available_balance",
+        "success": false,
+        "message": "Available balance details are not available yet."
+      }
+    },
+    {
+      "id": "graphic_pending_commissions_stub",
+      "type": "terminate",
+      "label": "Pending Commissions Placeholder",
+      "status": "success",
+      "output": {
+        "action": "graphic_pending_commissions",
+        "success": false,
+        "message": "Pending commission details are not available yet."
+      }
+    },
+    {
+      "id": "graphic_transaction_history_stub",
+      "type": "terminate",
+      "label": "Commission Transaction History Placeholder",
+      "status": "success",
+      "output": {
+        "action": "graphic_transaction_history",
+        "success": false,
+        "message": "Commission transaction history is not available yet."
+      }
+    },
+    {
+      "id": "graphic_commission_rates_stub",
+      "type": "terminate",
+      "label": "Commission Rates Placeholder",
+      "status": "success",
+      "output": {
+        "action": "graphic_commission_rates",
+        "success": false,
+        "message": "Commission rate details are not available yet."
+      }
+    },
+    {
+      "id": "graphic_referral_link_stub",
+      "type": "terminate",
+      "label": "Affiliate Referral Link Placeholder",
+      "status": "success",
+      "output": {
+        "action": "graphic_referral_link",
+        "success": false,
+        "message": "Your affiliate referral link is not available yet."
+      }
+    },
+    {
+      "id": "graphic_my_account_stub",
+      "type": "terminate",
+      "label": "Graphic News Plus My Account Placeholder",
+      "status": "success",
+      "output": {
+        "action": "graphic_my_account",
+        "success": false,
+        "message": "Graphic News Plus account details are not available yet."
+      }
+    },
+    {
+      "id": "graphic_help_stub",
+      "type": "terminate",
+      "label": "Graphic News Plus Help Placeholder",
+      "status": "success",
+      "output": {
+        "action": "graphic_help",
+        "success": false,
+        "message": "Graphic News Plus help information is not available yet."
       }
     },
     {

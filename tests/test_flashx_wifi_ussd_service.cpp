@@ -1,5 +1,5 @@
 //
-// FlashX WiFi USSD blueprint: menus, Magma plan loading, pagination, and checkout.
+// FlashX WiFi USSD blueprint: menus, balance lookup, Magma plans, and checkout.
 // All HTTP calls are served by MockTransport so these tests never hit a real API.
 //
 #include "test_helpers.hpp"
@@ -22,6 +22,11 @@ namespace {
         "GET http://localhost:5702/api/v1/magma/portal/plans?zone=HQ&planType=UNLIMITED";
     constexpr const char *kCheckoutUrl =
         "POST http://localhost:5702/api/v1/magma/portal/checkout/ussd";
+    constexpr const char *kBalanceUrl = "GET https://api.getflashx.com/ussd/balance";
+    constexpr const char *kWaecSellUrl = "POST https://erp-api.rhyoliteprime.com/api/v1/pos/ussd/sell";
+    constexpr const char *kMerchantRegistrationUrl =
+        "POST https://erp-api.rhyoliteprime.com/api/v1/pos/merchant-registration";
+    constexpr const char *kWaecServiceId = "fc08f356-2e47-d0fb-84b5-6cf23ceba37d";
     constexpr const char *kClientId = "ceQlCEgRYWds";
     constexpr const char *kClientSecret = "ZmCEESPQBouBwFnvarMS";
     constexpr const char *kZoneId = "fc08f356-2e47-d0fb-84b5-6cf23ceba67d";
@@ -31,7 +36,117 @@ namespace {
         "1. Buy Internet Plan\n"
         "2. Check Balance\n"
         "3. Manage Account\n"
-        "4. Customer Support";
+        "4. Extra Services\n"
+        "5. Customer Support";
+    constexpr const char *kExtraServicesMenu =
+        "Extra Services\n"
+        "1. WAEC Results Voucher\n"
+        "2. Graphic NewsPlus\n"
+        "0. Back\n"
+        "00. Main Menu";
+    constexpr const char *kGraphicNewsPlusMenu =
+        "Welcome to Graphic News Plus\n"
+        "1. Newspapers\n"
+        "2. Combo Packages\n"
+        "3. Affiliate Program\n"
+        "4. My Account\n"
+        "5. Help\n"
+        "0. Back\n"
+        "00. Main Menu";
+    constexpr const char *kGraphicNewspaperMenu =
+        "Select Newspaper\n"
+        "1. Daily Graphic\n"
+        "2. The Mirror\n"
+        "3. Graphic Business\n"
+        "4. Graphic Showbiz\n"
+        "5. Junior Graphic\n"
+        "6. Graphic Archives\n"
+        "0. Back\n"
+        "00. Main Menu";
+    constexpr const char *kGraphicComboMenu =
+        "Select Package\n"
+        "1. Special\n"
+        "2. Diva\n"
+        "3. Corporate\n"
+        "4. Lifestyle\n"
+        "5. Family\n"
+        "6. Suave\n"
+        "7. Combo\n"
+        "0. Back\n"
+        "00. Main Menu";
+    constexpr const char *kGraphicAffiliateMenu =
+        "Earn by referring subscribers!\n"
+        "1. Join Affiliate Program\n"
+        "2. My Affiliate Dashboard\n"
+        "3. Referral Link\n"
+        "4. Referral Statistics\n"
+        "5. Earnings & Commissions\n"
+        "0. Back\n"
+        "00. Main Menu";
+    constexpr const char *kGraphicAffiliateJoinMenu =
+        "Become a Graphic News Plus\n"
+        "Affiliate and earn commissions\n"
+        "from referrals.\n\n"
+        "1. Register\n"
+        "2. Program Terms\n"
+        "0. Back\n"
+        "00. Main Menu";
+    constexpr const char *kGraphicAffiliateDashboard =
+        "Affiliate Dashboard\n\n"
+        "Referrals: 25\n"
+        "Active: 18\n"
+        "Pending: 7\n"
+        "Earnings: GHS 250.00\n\n"
+        "1. Referral Details\n"
+        "2. Commission History\n"
+        "0. Back\n"
+        "00. Main Menu";
+    constexpr const char *kGraphicEarningsMenu =
+        "Earnings & Commissions\n"
+        "1. Available Balance\n"
+        "2. Pending Commissions\n"
+        "3. Transaction History\n"
+        "4. Commission Rates\n"
+        "0. Back\n"
+        "00. Main Menu";
+    constexpr const char *kWaecResultsMenu =
+        "WAEC Results Voucher\n"
+        "1. Buy Results Checker\n"
+        "2. Retrieve Lost Voucher\n"
+        "3. Become a Wholesaler\n"
+        "0. Back\n"
+        "00. Main Menu";
+    constexpr const char *kBuyResultsCheckerMenu =
+        "Buy Results Checker\n"
+        "1. Buy For Self\n"
+        "2. Buy In Bulk (Wholesaler PIN required)\n"
+        "3. Affilliate Reseller (Earn Instantly)\n"
+        "0. Back\n"
+        "00. Main Menu";
+    constexpr const char *kBuyForSelfMenu =
+        "Buy For Self\n"
+        "1. BECE\n"
+        "2. WASSCE & NOV/DEC\n"
+        "0. Back\n"
+        "00. Main Menu";
+    constexpr const char *kBeceSummary =
+        "Purchase Summary\n"
+        "Exam Type: BECE\n"
+        "Sub Total: GHS 28.00\n"
+        "Discount: GHS 3.00\n"
+        "Total: GHS 25.00\n"
+        "1. Confirm\n"
+        "0. Back\n"
+        "00. Main Menu";
+    constexpr const char *kWassceSummary =
+        "Purchase Summary\n"
+        "Exam Type: WASSCE & NOV/DEC\n"
+        "Sub Total: GHS 28.00\n"
+        "Discount: GHS 3.00\n"
+        "Total: GHS 25.00\n"
+        "1. Confirm\n"
+        "0. Back\n"
+        "00. Main Menu";
     constexpr const char *kBuyPlanMenu =
         "Buy Internet Plan\n"
         "1. Limited Plans\n"
@@ -112,26 +227,403 @@ namespace {
         CHECK(request.headers.value("Accept", "") == "application/json");
     }
 
+    void assertBalanceFlow(const json &blueprint, const json &api_response,
+                           const std::string &dialer_msisdn, const std::string &expected_api_msisdn) {
+        testing::Fixture fixture;
+        fixture.transport->jsonResponse(kBalanceUrl, api_response);
+        auto vm = fixture.machine();
+
+        auto menu = vm->runBlueprint(blueprint, {{"msisdn", dialer_msisdn}});
+        REQUIRE(menu.status == "awaiting_input");
+        REQUIRE(menu.cursor == "main_menu");
+        const auto balance = vm->resumeSession(menu.session_id, "2");
+
+        REQUIRE(balance.status == "terminated");
+        CHECK(balance.output.value("action", "") == "check_balance");
+        CHECK(balance.output.value("success", false) == api_response.value("success", false));
+        CHECK(balance.output.value("message", "") == api_response.value("message", ""));
+        CHECK(balance.output.value("msisdn", "") == expected_api_msisdn);
+        CHECK(balance.output.value("data", json()) == api_response.value("data", json()));
+
+        const auto request = fixture.transport->lastRequest();
+        REQUIRE(request.has_value());
+        CHECK(request->method == "GET");
+        CHECK(request->url == "https://api.getflashx.com/ussd/balance");
+        CHECK(request->query.value("phone", "") == expected_api_msisdn);
+    }
+
+    runtime::ExecutionOutcome enterExtraServices(runtime::VirtualMachine &vm, const json &blueprint) {
+        auto outcome = vm.runBlueprint(blueprint, {{"msisdn", kDialerMsisdn}});
+        REQUIRE(outcome.status == "awaiting_input");
+        REQUIRE(outcome.cursor == "main_menu");
+        return vm.resumeSession(outcome.session_id, "4");
+    }
+
+    runtime::ExecutionOutcome enterGraphicNewsPlusMenu(runtime::VirtualMachine &vm, const json &blueprint) {
+        auto outcome = enterExtraServices(vm, blueprint);
+        REQUIRE(outcome.status == "awaiting_input");
+        REQUIRE(outcome.cursor == "extra_services_menu");
+        return vm.resumeSession(outcome.session_id, "2");
+    }
+
+    runtime::ExecutionOutcome enterGraphicAffiliateMenu(runtime::VirtualMachine &vm, const json &blueprint) {
+        auto outcome = enterGraphicNewsPlusMenu(vm, blueprint);
+        REQUIRE(outcome.status == "awaiting_input");
+        REQUIRE(outcome.cursor == "graphic_newsplus_main_menu");
+        return vm.resumeSession(outcome.session_id, "3");
+    }
+
+    runtime::ExecutionOutcome enterWaecResultsMenu(runtime::VirtualMachine &vm, const json &blueprint) {
+        auto outcome = enterExtraServices(vm, blueprint);
+        REQUIRE(outcome.status == "awaiting_input");
+        REQUIRE(outcome.cursor == "extra_services_menu");
+        return vm.resumeSession(outcome.session_id, "1");
+    }
+
+    runtime::ExecutionOutcome enterBuyResultsCheckerMenu(runtime::VirtualMachine &vm, const json &blueprint) {
+        auto outcome = enterWaecResultsMenu(vm, blueprint);
+        REQUIRE(outcome.status == "awaiting_input");
+        REQUIRE(outcome.cursor == "waec_results_menu");
+        return vm.resumeSession(outcome.session_id, "1");
+    }
+
+    void checkErpHeaders(const http::Request &request) {
+        CHECK(request.headers.value("ClientId", "") == kClientId);
+        CHECK(request.headers.value("ClientSecret", "") == kClientSecret);
+        CHECK(request.headers.value("Accept", "") == "application/json");
+        CHECK(request.headers.value("Content-Type", "") == "application/json");
+    }
+
+    void assertWaecCheckout(const json &blueprint, const std::string &exam_choice,
+                            const std::string &expected_exam_type, const std::string &expected_summary) {
+        testing::Fixture fixture;
+        fixture.transport->jsonResponse(kWaecSellUrl, json::parse(R"({
+          "success": true, "message": "Payment prompt initiated."
+        })"));
+        auto vm = fixture.machine();
+        auto outcome = enterBuyResultsCheckerMenu(*vm, blueprint);
+        REQUIRE(outcome.status == "awaiting_input");
+        REQUIRE(outcome.cursor == "buy_results_checker_menu");
+        outcome = vm->resumeSession(outcome.session_id, "1"); // Buy For Self
+        REQUIRE(outcome.status == "awaiting_input");
+        REQUIRE(outcome.cursor == "buy_for_self_menu");
+        CHECK(outcome.prompt["message"] == kBuyForSelfMenu);
+        outcome = vm->resumeSession(outcome.session_id, exam_choice);
+        REQUIRE(outcome.status == "awaiting_input");
+        REQUIRE(outcome.cursor == "waec_purchase_summary");
+        CHECK(outcome.prompt["message"] == expected_summary);
+        outcome = vm->resumeSession(outcome.session_id, "1"); // Confirm
+        REQUIRE(outcome.status == "terminated");
+        CHECK(outcome.output.value("success", false) == true);
+        CHECK(outcome.output.value("message", "") == "Payment prompt initiated.");
+        CHECK(outcome.output.value("examType", "") == expected_exam_type);
+        CHECK(outcome.output.value("phoneNo", "") == kDialerMsisdn);
+
+        const auto request = fixture.transport->lastRequest();
+        REQUIRE(request.has_value());
+        CHECK(request->method == "POST");
+        CHECK(request->url == "https://erp-api.rhyoliteprime.com/api/v1/pos/ussd/sell");
+        checkErpHeaders(*request);
+        REQUIRE(request->body.has_value());
+        CHECK(request->body->value("serviceId", "") == kWaecServiceId);
+        CHECK(request->body->value("phoneNo", "") == kDialerMsisdn);
+        CHECK(request->body->value("provider", "") == "mtn");
+        CHECK(request->body->value("metaData", "") == expected_exam_type);
+    }
+
 } // namespace
 
-TEST_CASE("FlashX WiFi: main menu and pending Check Balance API placeholder",
+TEST_CASE("FlashX WiFi: Check Balance normalizes the dialer number and returns each API message",
           "[examples][flashx-wifi]") {
+    const auto blueprint = loadBlueprint();
+
+    SECTION("no active plan keeps an already-local number and returns the API message") {
+        assertBalanceFlow(blueprint,
+            json::parse(R"({"success":true,"message":"No active plan.","data":{"hasActivePlan":false}})"),
+            "0241880233", "0241880233");
+    }
+
+    SECTION("unlimited plan converts a +233 number to a leading zero") {
+        assertBalanceFlow(blueprint,
+            json::parse(R"({"success":true,"message":"Plan: FlashX 24 Hours\nDays: 1\nExpires: 07 Dec 2026\nStatus: Active","data":{"hasActivePlan":true,"plan":"FlashX 24 Hours","daysLeft":1,"expiryDate":"2026-12-07T01:23:01.529Z"}})"),
+            "+233241880233", "0241880233");
+    }
+
+    SECTION("volume plan converts a 233 number to a leading zero") {
+        assertBalanceFlow(blueprint,
+            json::parse(R"({"success":true,"message":"Plan: FlashX Daily\nTotal: 1024MB\nUsed: 463MB\nRemaining: 561MB\nStatus: Active","data":{"hasActivePlan":true,"plan":"FlashX Daily","totalDataMB":"1024","usedMB":"463","remainingMB":"561","totalBytes":485735532,"dataLimit":1073741824}})"),
+            "233241880233", "0241880233");
+    }
+}
+
+TEST_CASE("FlashX WiFi: Extra Services and WAEC menus route with Back and Main Menu options",
+          "[examples][flashx-wifi][extra-services]") {
     testing::Fixture fixture;
     auto vm = fixture.machine();
     const auto blueprint = loadBlueprint();
 
-    const auto menu = vm->runBlueprint(blueprint, {{"msisdn", kDialerMsisdn}});
-    REQUIRE(menu.status == "awaiting_input");
-    REQUIRE(menu.cursor == "main_menu");
-    CHECK(menu.prompt["message"] == kMainMenu);
+    auto main = vm->runBlueprint(blueprint, {{"msisdn", kDialerMsisdn}});
+    REQUIRE(main.status == "awaiting_input");
+    CHECK(main.prompt["message"] == kMainMenu);
 
-    const auto balance = vm->resumeSession(menu.session_id, "2");
-    REQUIRE(balance.status == "terminated");
-    CHECK(balance.output.value("action", "") == "check_balance");
-    CHECK(balance.output.value("success", true) == false);
-    CHECK(balance.output.value("msisdn", "") == kDialerMsisdn);
-    CHECK(balance.output.value("message", "").find("Magma Net API request and response details are pending") != std::string::npos);
-    CHECK(fixture.transport->callCount() == 0); // Do not invent or call an unprovided endpoint.
+    auto extra = vm->resumeSession(main.session_id, "4");
+    REQUIRE(extra.status == "awaiting_input");
+    REQUIRE(extra.cursor == "extra_services_menu");
+    CHECK(extra.prompt["message"] == kExtraServicesMenu);
+
+    auto waec = vm->resumeSession(extra.session_id, "1");
+    REQUIRE(waec.status == "awaiting_input");
+    REQUIRE(waec.cursor == "waec_results_menu");
+    CHECK(waec.prompt["message"] == kWaecResultsMenu);
+
+    const auto back_to_extra = vm->resumeSession(waec.session_id, "0");
+    REQUIRE(back_to_extra.status == "awaiting_input");
+    CHECK(back_to_extra.cursor == "extra_services_menu");
+    CHECK(back_to_extra.prompt["message"] == kExtraServicesMenu);
+
+    auto from_extra = enterExtraServices(*vm, blueprint);
+    const auto home = vm->resumeSession(from_extra.session_id, "00");
+    REQUIRE(home.status == "awaiting_input");
+    CHECK(home.cursor == "main_menu");
+    CHECK(home.prompt["message"] == kMainMenu);
+
+    auto graphic_services = enterExtraServices(*vm, blueprint);
+    auto graphic = vm->resumeSession(graphic_services.session_id, "2");
+    REQUIRE(graphic.status == "awaiting_input");
+    REQUIRE(graphic.cursor == "graphic_newsplus_main_menu");
+    CHECK(graphic.prompt["message"] == kGraphicNewsPlusMenu);
+
+    const auto graphic_back = vm->resumeSession(graphic.session_id, "0");
+    REQUIRE(graphic_back.status == "awaiting_input");
+    CHECK(graphic_back.cursor == "extra_services_menu");
+    CHECK(graphic_back.prompt["message"] == kExtraServicesMenu);
+
+    auto graphic_again = enterGraphicNewsPlusMenu(*vm, blueprint);
+    const auto graphic_home = vm->resumeSession(graphic_again.session_id, "00");
+    REQUIRE(graphic_home.status == "awaiting_input");
+    CHECK(graphic_home.cursor == "main_menu");
+    CHECK(graphic_home.prompt["message"] == kMainMenu);
+}
+
+TEST_CASE("FlashX WiFi: Graphic News Plus newspaper and combo selections",
+          "[examples][flashx-wifi][graphic-newsplus]") {
+    testing::Fixture fixture;
+    auto vm = fixture.machine();
+    const auto blueprint = loadBlueprint();
+
+    auto graphic = enterGraphicNewsPlusMenu(*vm, blueprint);
+    auto newspapers = vm->resumeSession(graphic.session_id, "1");
+    REQUIRE(newspapers.status == "awaiting_input");
+    REQUIRE(newspapers.cursor == "graphic_newspaper_menu");
+    CHECK(newspapers.prompt["message"] == kGraphicNewspaperMenu);
+    const auto newspaper_back = vm->resumeSession(newspapers.session_id, "0");
+    REQUIRE(newspaper_back.status == "awaiting_input");
+    CHECK(newspaper_back.cursor == "graphic_newsplus_main_menu");
+
+    auto newspaper_session = enterGraphicNewsPlusMenu(*vm, blueprint);
+    auto newspaper_menu = vm->resumeSession(newspaper_session.session_id, "1");
+    const auto selected_newspaper = vm->resumeSession(newspaper_menu.session_id, "6");
+    REQUIRE(selected_newspaper.status == "terminated");
+    CHECK(selected_newspaper.output.value("action", "") == "graphic_newspaper_purchase");
+    CHECK(selected_newspaper.output.value("newspaper", "") == "Graphic Archives");
+    CHECK(selected_newspaper.output.value("message", "").find("Graphic Archives") != std::string::npos);
+
+    auto combo_session = enterGraphicNewsPlusMenu(*vm, blueprint);
+    auto combos = vm->resumeSession(combo_session.session_id, "2");
+    REQUIRE(combos.status == "awaiting_input");
+    REQUIRE(combos.cursor == "graphic_combo_menu");
+    CHECK(combos.prompt["message"] == kGraphicComboMenu);
+    const auto selected_combo = vm->resumeSession(combos.session_id, "3");
+    REQUIRE(selected_combo.status == "terminated");
+    CHECK(selected_combo.output.value("action", "") == "graphic_combo_purchase");
+    CHECK(selected_combo.output.value("package", "") == "Corporate");
+    CHECK(fixture.transport->callCount() == 0); // No newspaper or combo purchase API was specified.
+}
+
+TEST_CASE("FlashX WiFi: Graphic News Plus affiliate menus and provided dashboard values",
+          "[examples][flashx-wifi][graphic-newsplus]") {
+    testing::Fixture fixture;
+    auto vm = fixture.machine();
+    const auto blueprint = loadBlueprint();
+
+    auto affiliate = enterGraphicAffiliateMenu(*vm, blueprint);
+    REQUIRE(affiliate.status == "awaiting_input");
+    REQUIRE(affiliate.cursor == "graphic_affiliate_menu");
+    CHECK(affiliate.prompt["message"] == kGraphicAffiliateMenu);
+
+    auto join = vm->resumeSession(affiliate.session_id, "1");
+    REQUIRE(join.status == "awaiting_input");
+    REQUIRE(join.cursor == "graphic_affiliate_join_menu");
+    CHECK(join.prompt["message"] == kGraphicAffiliateJoinMenu);
+    const auto terms = vm->resumeSession(join.session_id, "2");
+    REQUIRE(terms.status == "terminated");
+    CHECK(terms.output.value("action", "") == "graphic_affiliate_terms");
+
+    auto dashboard_menu = enterGraphicAffiliateMenu(*vm, blueprint);
+    auto dashboard = vm->resumeSession(dashboard_menu.session_id, "2");
+    REQUIRE(dashboard.status == "awaiting_input");
+    REQUIRE(dashboard.cursor == "graphic_affiliate_dashboard");
+    CHECK(dashboard.prompt["message"] == kGraphicAffiliateDashboard);
+    const auto dashboard_back = vm->resumeSession(dashboard.session_id, "0");
+    REQUIRE(dashboard_back.status == "awaiting_input");
+    CHECK(dashboard_back.cursor == "graphic_affiliate_menu");
+
+    auto referral_stats_menu = enterGraphicAffiliateMenu(*vm, blueprint);
+    auto referral_stats = vm->resumeSession(referral_stats_menu.session_id, "4");
+    REQUIRE(referral_stats.status == "awaiting_input");
+    REQUIRE(referral_stats.cursor == "graphic_referral_statistics");
+    CHECK(referral_stats.prompt["message"] ==
+          "Referral Statistics\nReferrals: 25\nActive: 18\nPending: 7\n0. Back\n00. Main Menu");
+
+    auto earnings_menu = enterGraphicAffiliateMenu(*vm, blueprint);
+    auto earnings = vm->resumeSession(earnings_menu.session_id, "5");
+    REQUIRE(earnings.status == "awaiting_input");
+    REQUIRE(earnings.cursor == "graphic_earnings_menu");
+    CHECK(earnings.prompt["message"] == kGraphicEarningsMenu);
+    const auto commission_rates = vm->resumeSession(earnings.session_id, "4");
+    REQUIRE(commission_rates.status == "terminated");
+    CHECK(commission_rates.output.value("action", "") == "graphic_commission_rates");
+    CHECK(fixture.transport->callCount() == 0); // Affiliate APIs were not specified.
+}
+
+TEST_CASE("FlashX WiFi: Buy Results Checker menu and WAEC exam summaries",
+          "[examples][flashx-wifi][extra-services]") {
+    testing::Fixture fixture;
+    auto vm = fixture.machine();
+    const auto blueprint = loadBlueprint();
+
+    auto checker = enterBuyResultsCheckerMenu(*vm, blueprint);
+    REQUIRE(checker.status == "awaiting_input");
+    REQUIRE(checker.cursor == "buy_results_checker_menu");
+    CHECK(checker.prompt["message"] == kBuyResultsCheckerMenu);
+
+    auto self = vm->resumeSession(checker.session_id, "1");
+    REQUIRE(self.status == "awaiting_input");
+    REQUIRE(self.cursor == "buy_for_self_menu");
+    CHECK(self.prompt["message"] == kBuyForSelfMenu);
+    const auto back = vm->resumeSession(self.session_id, "0");
+    REQUIRE(back.status == "awaiting_input");
+    CHECK(back.cursor == "buy_results_checker_menu");
+    CHECK(back.prompt["message"] == kBuyResultsCheckerMenu);
+
+    auto checker_again = enterBuyResultsCheckerMenu(*vm, blueprint);
+    auto self_again = vm->resumeSession(checker_again.session_id, "1");
+    auto bece = vm->resumeSession(self_again.session_id, "1");
+    REQUIRE(bece.status == "awaiting_input");
+    REQUIRE(bece.cursor == "waec_purchase_summary");
+    CHECK(bece.prompt["message"] == kBeceSummary);
+    const auto summary_back = vm->resumeSession(bece.session_id, "0");
+    REQUIRE(summary_back.status == "awaiting_input");
+    CHECK(summary_back.cursor == "buy_for_self_menu");
+
+    auto summary_home_flow = enterBuyResultsCheckerMenu(*vm, blueprint);
+    summary_home_flow = vm->resumeSession(summary_home_flow.session_id, "1");
+    summary_home_flow = vm->resumeSession(summary_home_flow.session_id, "2");
+    const auto home = vm->resumeSession(summary_home_flow.session_id, "00");
+    REQUIRE(home.status == "awaiting_input");
+    CHECK(home.cursor == "main_menu");
+    CHECK(home.prompt["message"] == kMainMenu);
+}
+
+TEST_CASE("FlashX WiFi: Confirming either WAEC exam passes its exam type to the bill prompt",
+          "[examples][flashx-wifi][extra-services]") {
+    const auto blueprint = loadBlueprint();
+    SECTION("BECE") {
+        assertWaecCheckout(blueprint, "1", "BECE", kBeceSummary);
+    }
+    SECTION("WASSCE & NOV/DEC") {
+        assertWaecCheckout(blueprint, "2", "WASSCE & NOV/DEC", kWassceSummary);
+    }
+}
+
+TEST_CASE("FlashX WiFi: Wholesaler registration uses dialer phone and returns API message",
+          "[examples][flashx-wifi][extra-services]") {
+    testing::Fixture fixture;
+    fixture.transport->jsonResponse(kMerchantRegistrationUrl, json::parse(R"({
+      "error": null,
+      "message": "Merchant account registration successful.",
+      "result": null,
+      "success": true,
+      "targetUrl": ""
+    })"));
+    auto vm = fixture.machine();
+    const auto blueprint = loadBlueprint();
+
+    auto waec = enterWaecResultsMenu(*vm, blueprint);
+    auto name = vm->resumeSession(waec.session_id, "3");
+    REQUIRE(name.status == "awaiting_input");
+    REQUIRE(name.cursor == "waec_merchant_name_input");
+    CHECK(name.prompt["message"] == "Enter your name:\n0. Back\n00. Main Menu");
+    auto email = vm->resumeSession(name.session_id, "Ama Mensah");
+    REQUIRE(email.status == "awaiting_input");
+    REQUIRE(email.cursor == "waec_merchant_email_input");
+    CHECK(email.prompt["message"] == "Enter your email address:\n0. Back\n00. Main Menu");
+
+    const auto registered = vm->resumeSession(email.session_id, "ama@example.com");
+    REQUIRE(registered.status == "terminated");
+    CHECK(registered.output.value("action", "") == "waec_merchant_registration");
+    CHECK(registered.output.value("success", false) == true);
+    CHECK(registered.output.value("message", "") == "Merchant account registration successful.");
+    CHECK(registered.output.value("phoneNo", "") == kDialerMsisdn);
+
+    const auto request = fixture.transport->lastRequest();
+    REQUIRE(request.has_value());
+    CHECK(request->method == "POST");
+    CHECK(request->url == "https://erp-api.rhyoliteprime.com/api/v1/pos/merchant-registration");
+    checkErpHeaders(*request);
+    REQUIRE(request->body.has_value());
+    CHECK(request->body->value("merchantName", "") == "Ama Mensah");
+    CHECK(request->body->value("email", "") == "ama@example.com");
+    CHECK(request->body->value("phoneNumber", "") == kDialerMsisdn);
+}
+
+TEST_CASE("FlashX WiFi: Lost voucher prompts for transaction ID and purchase phone",
+          "[examples][flashx-wifi][extra-services]") {
+    testing::Fixture fixture;
+    auto vm = fixture.machine();
+    const auto blueprint = loadBlueprint();
+
+    auto waec = enterWaecResultsMenu(*vm, blueprint);
+    auto transaction = vm->resumeSession(waec.session_id, "2");
+    REQUIRE(transaction.status == "awaiting_input");
+    REQUIRE(transaction.cursor == "waec_transaction_id_input");
+    CHECK(transaction.prompt["message"] == "Enter the transaction ID:\n0. Back\n00. Main Menu");
+
+    auto phone = vm->resumeSession(transaction.session_id, "TX-123456");
+    REQUIRE(phone.status == "awaiting_input");
+    REQUIRE(phone.cursor == "waec_purchase_phone_input");
+    CHECK(phone.prompt["message"] ==
+          "Enter the phone number used to make the purchase:\n0. Back\n00. Main Menu");
+
+    const auto pending = vm->resumeSession(phone.session_id, "0241880233");
+    REQUIRE(pending.status == "terminated");
+    CHECK(pending.output.value("transactionId", "") == "TX-123456");
+    CHECK(pending.output.value("phoneNo", "") == "0241880233");
+    CHECK(pending.output.value("success", true) == false);
+    CHECK(pending.output.value("message", "").find("recovery API details have not been provided") != std::string::npos);
+    CHECK(fixture.transport->callCount() == 0); // Recovery endpoint was not specified.
+}
+
+TEST_CASE("FlashX WiFi: Bulk WAEC purchase asks for a wholesaler PIN and incomplete services remain stubs",
+          "[examples][flashx-wifi][extra-services]") {
+    testing::Fixture fixture;
+    auto vm = fixture.machine();
+    const auto blueprint = loadBlueprint();
+
+    auto checker = enterBuyResultsCheckerMenu(*vm, blueprint);
+    auto pin = vm->resumeSession(checker.session_id, "2");
+    REQUIRE(pin.status == "awaiting_input");
+    REQUIRE(pin.cursor == "waec_bulk_pin_input");
+    CHECK(pin.prompt["message"] == "Enter your Wholesaler PIN:\n0. Back\n00. Main Menu");
+    const auto bulk = vm->resumeSession(pin.session_id, "4321");
+    REQUIRE(bulk.status == "terminated");
+    CHECK(bulk.output.value("action", "") == "waec_bulk_purchase");
+    CHECK(bulk.output.value("message", "").find("PIN validation and bulk purchase API details are pending") != std::string::npos);
+
+    auto affiliate_checker = enterBuyResultsCheckerMenu(*vm, blueprint);
+    const auto affiliate = vm->resumeSession(affiliate_checker.session_id, "3");
+    REQUIRE(affiliate.status == "terminated");
+    CHECK(affiliate.output.value("action", "") == "waec_affiliate_reseller");
 }
 
 TEST_CASE("FlashX WiFi: Manage Account routes and placeholders",
@@ -180,7 +672,7 @@ TEST_CASE("FlashX WiFi: Customer Support displays the provided contact details",
     const auto blueprint = loadBlueprint();
 
     auto outcome = vm->runBlueprint(blueprint, {{"msisdn", kDialerMsisdn}});
-    outcome = vm->resumeSession(outcome.session_id, "4");
+    outcome = vm->resumeSession(outcome.session_id, "5");
 
     REQUIRE(outcome.status == "terminated");
     CHECK(outcome.output.value("message", "") ==
