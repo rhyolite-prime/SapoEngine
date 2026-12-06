@@ -86,6 +86,14 @@ namespace sapo::parser {
                     if (!reference.task_id.empty()) targets.push_back(reference.task_id);
                 }
                 if (action.on_event.has_value()) push(action.on_event->handler);
+                if (action.prompt_config.has_value() && action.prompt_config->options.is_object()) {
+                    for (const std::string key : {"back_next", "main_menu_next"}) {
+                        const auto target = action.prompt_config->options.find(key);
+                        if (target != action.prompt_config->options.end() && target->is_string()) {
+                            push(target->get<std::string>());
+                        }
+                    }
+                }
                 break;
             }
             case TaskType::Noop:
