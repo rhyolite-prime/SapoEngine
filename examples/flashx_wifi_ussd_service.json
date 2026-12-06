@@ -1,0 +1,530 @@
+{
+  "name": "examples.flashx_wifi_ussd_service",
+  "defaults": {
+    "provider": "mtn",
+    "service_name": "FlashX WiFi"
+  },
+  "nodes": [
+    {
+      "id": "main_menu",
+      "type": "action",
+      "label": "FlashX WiFi Main Menu",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "main_menu_choice",
+      "prompt_config": {
+        "message": "Welcome to FlashX WiFi\n1. Buy Internet Plan\n2. Check Balance\n3. Manage Account\n4. Customer Support",
+        "interaction_type": "menu",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^[1-4]$')"
+      },
+      "next": "route_main_menu"
+    },
+    {
+      "id": "route_main_menu",
+      "type": "choice",
+      "label": "Route Main Menu Selection",
+      "expression": "$main_menu_choice",
+      "cases": {
+        "1": "buy_plan_menu",
+        "2": "check_balance_stub",
+        "3": "manage_account_menu",
+        "4": "contact_us"
+      },
+      "default": "main_menu"
+    },
+    {
+      "id": "buy_plan_menu",
+      "type": "action",
+      "label": "Choose Plan Type",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "buy_plan_choice",
+      "prompt_config": {
+        "message": "Buy Internet Plan\n1. Limited Plans\n2. Unlimited Plans\n0. Back\n00. Main Menu",
+        "interaction_type": "menu",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|[0-2])$')"
+      },
+      "next": "route_buy_plan_menu"
+    },
+    {
+      "id": "route_buy_plan_menu",
+      "type": "choice",
+      "label": "Route Plan Type Selection",
+      "expression": "$buy_plan_choice",
+      "cases": {
+        "1": "set_limited_plan_type",
+        "2": "set_unlimited_plan_type",
+        "0": "main_menu",
+        "00": "main_menu"
+      },
+      "default": "buy_plan_menu"
+    },
+    {
+      "id": "set_limited_plan_type",
+      "type": "noop",
+      "label": "Set Limited Plan Type",
+      "assign": {
+        "selected_plan_type": "VOLUME"
+      },
+      "next": "fetch_limited_plans"
+    },
+    {
+      "id": "fetch_limited_plans",
+      "type": "command",
+      "label": "Fetch Limited Magma Plans",
+      "command": "http.get",
+      "http_request": {
+        "url": "http://localhost:5702/api/v1/magma/portal/plans?zone=HQ&planType=VOLUME",
+        "headers": {
+          "ClientId": "ceQlCEgRYWds",
+          "ClientSecret": "ZmCEESPQBouBwFnvarMS",
+          "Accept": "application/json"
+        },
+        "timeout": "15s"
+      },
+      "output": {
+        "limited_plans_response": "$.body",
+        "limited_plan_list": "$.body.result"
+      },
+      "next": "check_limited_plans_response",
+      "retry": {
+        "max_attempts": 2,
+        "backoff_ms": 300,
+        "multiplier": 2
+      },
+      "on_error": "limited_plans_transport_error"
+    },
+    {
+      "id": "check_limited_plans_response",
+      "type": "if",
+      "label": "Check Limited Plans API Response",
+      "condition": "limited_plans_response != null && limited_plans_response.success == true",
+      "then": "check_limited_plans_available",
+      "else": "limited_plans_rejected"
+    },
+    {
+      "id": "check_limited_plans_available",
+      "type": "if",
+      "label": "Check Limited Plans Availability",
+      "condition": "is_array(limited_plan_list) && len(limited_plan_list) > 0",
+      "then": "menu_limited_plans",
+      "else": "limited_plans_none"
+    },
+    {
+      "id": "menu_limited_plans",
+      "type": "action",
+      "label": "Paginated Limited Plan Selection",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "selected_plan_id",
+      "prompt_config": {
+        "message": "Select a Limited Plan:",
+        "interaction_type": "menu",
+        "timeout": "2m",
+        "options": {
+          "source": "$limited_plan_list",
+          "page_size": 3,
+          "page_variable": "limited_plan_page",
+          "next_value": "n",
+          "previous_value": "p",
+          "back_value": "0",
+          "back_next": "buy_plan_menu",
+          "main_menu_value": "00",
+          "main_menu_next": "main_menu",
+          "labelFormat": "$name (GHS $price)",
+          "valueFormat": "$id"
+        }
+      },
+      "next": "purchase_options"
+    },
+    {
+      "id": "set_unlimited_plan_type",
+      "type": "noop",
+      "label": "Set Unlimited Plan Type",
+      "assign": {
+        "selected_plan_type": "UNLIMITED"
+      },
+      "next": "fetch_unlimited_plans"
+    },
+    {
+      "id": "fetch_unlimited_plans",
+      "type": "command",
+      "label": "Fetch Unlimited Magma Plans",
+      "command": "http.get",
+      "http_request": {
+        "url": "http://localhost:5702/api/v1/magma/portal/plans?zone=HQ&planType=UNLIMITED",
+        "headers": {
+          "ClientId": "ceQlCEgRYWds",
+          "ClientSecret": "ZmCEESPQBouBwFnvarMS",
+          "Accept": "application/json"
+        },
+        "timeout": "15s"
+      },
+      "output": {
+        "unlimited_plans_response": "$.body",
+        "unlimited_plan_list": "$.body.result"
+      },
+      "next": "check_unlimited_plans_response",
+      "retry": {
+        "max_attempts": 2,
+        "backoff_ms": 300,
+        "multiplier": 2
+      },
+      "on_error": "unlimited_plans_transport_error"
+    },
+    {
+      "id": "check_unlimited_plans_response",
+      "type": "if",
+      "label": "Check Unlimited Plans API Response",
+      "condition": "unlimited_plans_response != null && unlimited_plans_response.success == true",
+      "then": "check_unlimited_plans_available",
+      "else": "unlimited_plans_rejected"
+    },
+    {
+      "id": "check_unlimited_plans_available",
+      "type": "if",
+      "label": "Check Unlimited Plans Availability",
+      "condition": "is_array(unlimited_plan_list) && len(unlimited_plan_list) > 0",
+      "then": "menu_unlimited_plans",
+      "else": "unlimited_plans_none"
+    },
+    {
+      "id": "menu_unlimited_plans",
+      "type": "action",
+      "label": "Paginated Unlimited Plan Selection",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "selected_plan_id",
+      "prompt_config": {
+        "message": "Select an Unlimited Plan:",
+        "interaction_type": "menu",
+        "timeout": "2m",
+        "options": {
+          "source": "$unlimited_plan_list",
+          "page_size": 3,
+          "page_variable": "unlimited_plan_page",
+          "next_value": "n",
+          "previous_value": "p",
+          "back_value": "0",
+          "back_next": "buy_plan_menu",
+          "main_menu_value": "00",
+          "main_menu_next": "main_menu",
+          "labelFormat": "$name (GHS $price)",
+          "valueFormat": "$id"
+        }
+      },
+      "next": "purchase_options"
+    },
+    {
+      "id": "limited_plans_rejected",
+      "type": "terminate",
+      "label": "Limited Plans API Rejected",
+      "status": "success",
+      "output": {
+        "action": "list_limited_plans",
+        "success": false,
+        "message": "${coalesce(limited_plans_response.message, \"Unable to retrieve limited plans. Please try again later.\")}"
+      }
+    },
+    {
+      "id": "limited_plans_none",
+      "type": "terminate",
+      "label": "No Limited Plans Available",
+      "status": "success",
+      "output": {
+        "action": "list_limited_plans",
+        "success": false,
+        "message": "No limited plans are available at the moment. Please try again later."
+      }
+    },
+    {
+      "id": "limited_plans_transport_error",
+      "type": "terminate",
+      "label": "Limited Plans API Transport Error",
+      "status": "success",
+      "output": {
+        "action": "list_limited_plans",
+        "success": false,
+        "message": "${coalesce(error.data.body.message, \"The limited plan service is temporarily unavailable. Please try again later.\")}",
+        "error_code": "${coalesce(error.code, \"HTTP_ERROR\")}"
+      }
+    },
+    {
+      "id": "unlimited_plans_rejected",
+      "type": "terminate",
+      "label": "Unlimited Plans API Rejected",
+      "status": "success",
+      "output": {
+        "action": "list_unlimited_plans",
+        "success": false,
+        "message": "${coalesce(unlimited_plans_response.message, \"Unable to retrieve unlimited plans. Please try again later.\")}"
+      }
+    },
+    {
+      "id": "unlimited_plans_none",
+      "type": "terminate",
+      "label": "No Unlimited Plans Available",
+      "status": "success",
+      "output": {
+        "action": "list_unlimited_plans",
+        "success": false,
+        "message": "No unlimited plans are available at the moment. Please try again later."
+      }
+    },
+    {
+      "id": "unlimited_plans_transport_error",
+      "type": "terminate",
+      "label": "Unlimited Plans API Transport Error",
+      "status": "success",
+      "output": {
+        "action": "list_unlimited_plans",
+        "success": false,
+        "message": "${coalesce(error.data.body.message, \"The unlimited plan service is temporarily unavailable. Please try again later.\")}",
+        "error_code": "${coalesce(error.code, \"HTTP_ERROR\")}"
+      }
+    },
+    {
+      "id": "purchase_options",
+      "type": "action",
+      "label": "Purchase Options",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "purchase_choice",
+      "prompt_config": {
+        "message": "Purchase Options\n1. Buy for Myself\n2. Buy for Someone Else\n0. Back\n00. Main Menu",
+        "interaction_type": "menu",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|[0-2])$')"
+      },
+      "next": "route_purchase_options"
+    },
+    {
+      "id": "route_purchase_options",
+      "type": "choice",
+      "label": "Route Purchase Option",
+      "expression": "$purchase_choice",
+      "cases": {
+        "1": "checkout_self",
+        "2": "beneficiary_phone_input",
+        "0": "purchase_options_back",
+        "00": "main_menu"
+      },
+      "default": "purchase_options"
+    },
+    {
+      "id": "purchase_options_back",
+      "type": "if",
+      "label": "Return to Selected Plan List",
+      "condition": "selected_plan_type == 'VOLUME'",
+      "then": "menu_limited_plans",
+      "else": "menu_unlimited_plans"
+    },
+    {
+      "id": "checkout_self",
+      "type": "command",
+      "label": "Initialize USSD Bill Prompt for Self Purchase",
+      "command": "http.post",
+      "http_request": {
+        "url": "http://localhost:5702/api/v1/magma/portal/checkout/ussd",
+        "headers": {
+          "ClientId": "ceQlCEgRYWds",
+          "ClientSecret": "ZmCEESPQBouBwFnvarMS",
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        },
+        "timeout": "15s",
+        "body": {
+          "zoneId": "fc08f356-2e47-d0fb-84b5-6cf23ceba67d",
+          "planId": "$selected_plan_id",
+          "msisdn": "$msisdn",
+          "provider": "${lower(coalesce(network, provider, \"mtn\"))}"
+        }
+      },
+      "output": {
+        "checkout_response": "$.body",
+        "checkout_message": "$.body.message"
+      },
+      "next": "checkout_result",
+      "on_error": "checkout_transport_error"
+    },
+    {
+      "id": "beneficiary_phone_input",
+      "type": "action",
+      "label": "Enter Beneficiary Phone Number",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "beneficiary_msisdn",
+      "prompt_config": {
+        "message": "Enter Beneficiary Phone Number\n0. Back\n00. Main Menu",
+        "interaction_type": "menu",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|0|0[0-9]{9}|233[0-9]{9}|[+]233[0-9]{9})$')"
+      },
+      "next": "route_beneficiary_phone"
+    },
+    {
+      "id": "route_beneficiary_phone",
+      "type": "choice",
+      "label": "Route Beneficiary Phone Input",
+      "expression": "$beneficiary_msisdn",
+      "cases": {
+        "0": "purchase_options",
+        "00": "main_menu"
+      },
+      "default": "checkout_beneficiary"
+    },
+    {
+      "id": "checkout_beneficiary",
+      "type": "command",
+      "label": "Initialize USSD Bill Prompt for Beneficiary Purchase",
+      "command": "http.post",
+      "http_request": {
+        "url": "http://localhost:5702/api/v1/magma/portal/checkout/ussd",
+        "headers": {
+          "ClientId": "ceQlCEgRYWds",
+          "ClientSecret": "ZmCEESPQBouBwFnvarMS",
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        },
+        "timeout": "15s",
+        "body": {
+          "zoneId": "fc08f356-2e47-d0fb-84b5-6cf23ceba67d",
+          "planId": "$selected_plan_id",
+          "msisdn": "$msisdn",
+          "provider": "${lower(coalesce(network, provider, \"mtn\"))}",
+          "beneficiaryMsisdn": "$beneficiary_msisdn"
+        }
+      },
+      "output": {
+        "checkout_response": "$.body",
+        "checkout_message": "$.body.message"
+      },
+      "next": "checkout_result",
+      "on_error": "checkout_transport_error"
+    },
+    {
+      "id": "checkout_result",
+      "type": "terminate",
+      "label": "Display Magma Checkout Response",
+      "status": "success",
+      "output": {
+        "action": "checkout_ussd",
+        "success": "${coalesce(checkout_response.success, false)}",
+        "message": "${coalesce(checkout_message, \"Unable to start the payment prompt. Please try again later.\")}",
+        "planId": "$selected_plan_id",
+        "msisdn": "$msisdn"
+      }
+    },
+    {
+      "id": "checkout_transport_error",
+      "type": "terminate",
+      "label": "Checkout API Error",
+      "status": "success",
+      "output": {
+        "action": "checkout_ussd",
+        "success": false,
+        "message": "${coalesce(error.data.body.message, \"The payment prompt service is temporarily unavailable. Please try again later.\")}",
+        "error_code": "${coalesce(error.code, \"HTTP_ERROR\")}"
+      }
+    },
+    {
+      "id": "check_balance_stub",
+      "type": "terminate",
+      "label": "Check Balance API Placeholder",
+      "status": "success",
+      "output": {
+        "action": "check_balance",
+        "success": false,
+        "msisdn": "$msisdn",
+        "message": "Balance check is not configured yet. Magma Net API request and response details are pending."
+      }
+    },
+    {
+      "id": "manage_account_menu",
+      "type": "action",
+      "label": "Manage Account Menu",
+      "capability": "",
+      "await_input": true,
+      "input_variable": "manage_account_choice",
+      "prompt_config": {
+        "message": "Manage Account\n1. Create Account\n2. Change Username\n3. Change PIN\n4. Pending Payments\n0. Back\n00. Main Menu",
+        "interaction_type": "menu",
+        "timeout": "2m",
+        "input_validation": "matches(input, '^(00|[0-4])$')"
+      },
+      "next": "route_manage_account"
+    },
+    {
+      "id": "route_manage_account",
+      "type": "choice",
+      "label": "Route Manage Account Selection",
+      "expression": "$manage_account_choice",
+      "cases": {
+        "1": "create_account_stub",
+        "2": "change_username_stub",
+        "3": "change_pin_stub",
+        "4": "pending_payments_stub",
+        "0": "main_menu",
+        "00": "main_menu"
+      },
+      "default": "manage_account_menu"
+    },
+    {
+      "id": "create_account_stub",
+      "type": "terminate",
+      "label": "Create Account Placeholder",
+      "status": "success",
+      "output": {
+        "action": "create_account",
+        "success": false,
+        "message": "Create Account is not configured yet. Account API and flow details are pending."
+      }
+    },
+    {
+      "id": "change_username_stub",
+      "type": "terminate",
+      "label": "Change Username Placeholder",
+      "status": "success",
+      "output": {
+        "action": "change_username",
+        "success": false,
+        "message": "Change Username is not configured yet. Account API and flow details are pending."
+      }
+    },
+    {
+      "id": "change_pin_stub",
+      "type": "terminate",
+      "label": "Change PIN Placeholder",
+      "status": "success",
+      "output": {
+        "action": "change_pin",
+        "success": false,
+        "message": "Change PIN is not configured yet. Account API and flow details are pending."
+      }
+    },
+    {
+      "id": "pending_payments_stub",
+      "type": "terminate",
+      "label": "Pending Payments Placeholder",
+      "status": "success",
+      "output": {
+        "action": "pending_payments",
+        "success": false,
+        "message": "Pending Payments is not configured yet. Account API and flow details are pending."
+      }
+    },
+    {
+      "id": "contact_us",
+      "type": "terminate",
+      "label": "Customer Support Contact Details",
+      "status": "success",
+      "output": {
+        "action": "customer_support",
+        "success": true,
+        "message": "Contact Us\nCall: 0241880233\nWhatsApp: 0241880233\nEmail: info@peroapextechnologies.com"
+      }
+    }
+  ]
+}

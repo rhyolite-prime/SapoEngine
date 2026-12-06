@@ -90,6 +90,7 @@ namespace sapo::tasks {
             const std::string nextValue = options.value("next_value", "n");
             const std::string previousValue = options.value("previous_value", "p");
             const std::string backValue = options.value("back_value", "0");
+            const std::string mainMenuValue = options.value("main_menu_value", "");
             const int pageCount = std::max(1, static_cast<int>((rows.size() + pageSize - 1) / pageSize));
             page = std::clamp(page, 0, pageCount - 1);
 
@@ -104,6 +105,11 @@ namespace sapo::tasks {
                     // Back is represented as a normal selected value. A blueprint
                     // can route it with a choice node just like any other menu item.
                     execution.write(node.input_variable.value_or(config.output.value_or("input")), backValue);
+                    return {{}, true};
+                } else if (!mainMenuValue.empty() && input == mainMenuValue) {
+                    // Keep the main-menu escape distinct from numeric selections:
+                    // in particular, "00" must not be parsed as choice zero.
+                    execution.write(node.input_variable.value_or(config.output.value_or("input")), mainMenuValue);
                     return {{}, true};
                 } else {
                     bool numeric = !input.empty() && std::all_of(input.begin(), input.end(),
@@ -161,6 +167,7 @@ namespace sapo::tasks {
             if (page > 0) message << previousValue << ". Previous\n";
             if (page + 1 < pageCount) message << nextValue << ". Next\n";
             message << backValue << ". Back";
+            if (!mainMenuValue.empty()) message << "\n" << mainMenuValue << ". Main Menu";
 
             json prompt{{"message", message.str()}, {"interaction_type", config.interaction_type},
                         {"options", rendered}, {"page", page + 1}, {"page_count", pageCount},
@@ -232,6 +239,9 @@ namespace sapo::tasks {
                     if (input == prompt.options.value("back_value", "0")) {
                         const std::string backNext = prompt.options.value("back_next", "");
                         if (!backNext.empty()) return JumpTo{backNext};
+                    } else if (input == prompt.options.value("main_menu_value", "")) {
+                        const std::string mainMenuNext = prompt.options.value("main_menu_next", "");
+                        if (!mainMenuNext.empty()) return JumpTo{mainMenuNext};
                     }
                 } else {
                     SuspendRequest suspend;
