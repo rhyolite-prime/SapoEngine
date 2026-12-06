@@ -26,6 +26,8 @@ namespace {
     constexpr const char *kWaecSellUrl = "POST https://erp-api.rhyoliteprime.com/api/v1/pos/ussd/sell";
     constexpr const char *kMerchantRegistrationUrl =
         "POST https://erp-api.rhyoliteprime.com/api/v1/pos/merchant-registration";
+    constexpr const char *kAffiliateSubmitUrl =
+        "POST https://api.graphicnewsplus.com/api/v1/affiliate/submit-application";
     constexpr const char *kWaecServiceId = "fc08f356-2e47-d0fb-84b5-6cf23ceba37d";
     constexpr const char *kClientId = "ceQlCEgRYWds";
     constexpr const char *kClientSecret = "ZmCEESPQBouBwFnvarMS";
@@ -79,8 +81,7 @@ namespace {
         "1. Join Affiliate Program\n"
         "2. My Affiliate Dashboard\n"
         "3. Referral Link\n"
-        "4. Referral Statistics\n"
-        "5. Earnings & Commissions\n"
+        "4. Earnings & Commissions\n"
         "0. Back\n"
         "00. Main Menu";
     constexpr const char *kGraphicAffiliateJoinMenu =
@@ -271,6 +272,16 @@ namespace {
         REQUIRE(outcome.status == "awaiting_input");
         REQUIRE(outcome.cursor == "graphic_newsplus_main_menu");
         return vm.resumeSession(outcome.session_id, "3");
+    }
+
+    runtime::ExecutionOutcome enterAffiliateRegistration(runtime::VirtualMachine &vm, const json &blueprint) {
+        auto outcome = enterGraphicAffiliateMenu(vm, blueprint);
+        REQUIRE(outcome.status == "awaiting_input");
+        REQUIRE(outcome.cursor == "graphic_affiliate_menu");
+        outcome = vm.resumeSession(outcome.session_id, "1");
+        REQUIRE(outcome.status == "awaiting_input");
+        REQUIRE(outcome.cursor == "graphic_affiliate_join_menu");
+        return vm.resumeSession(outcome.session_id, "1");
     }
 
     runtime::ExecutionOutcome enterWaecResultsMenu(runtime::VirtualMachine &vm, const json &blueprint) {
@@ -468,15 +479,8 @@ TEST_CASE("FlashX WiFi: Graphic News Plus affiliate menus and provided dashboard
     REQUIRE(dashboard_back.status == "awaiting_input");
     CHECK(dashboard_back.cursor == "graphic_affiliate_menu");
 
-    auto referral_stats_menu = enterGraphicAffiliateMenu(*vm, blueprint);
-    auto referral_stats = vm->resumeSession(referral_stats_menu.session_id, "4");
-    REQUIRE(referral_stats.status == "awaiting_input");
-    REQUIRE(referral_stats.cursor == "graphic_referral_statistics");
-    CHECK(referral_stats.prompt["message"] ==
-          "Referral Statistics\nReferrals: 25\nActive: 18\nPending: 7\n0. Back\n00. Main Menu");
-
     auto earnings_menu = enterGraphicAffiliateMenu(*vm, blueprint);
-    auto earnings = vm->resumeSession(earnings_menu.session_id, "5");
+    auto earnings = vm->resumeSession(earnings_menu.session_id, "4");
     REQUIRE(earnings.status == "awaiting_input");
     REQUIRE(earnings.cursor == "graphic_earnings_menu");
     CHECK(earnings.prompt["message"] == kGraphicEarningsMenu);
@@ -484,6 +488,81 @@ TEST_CASE("FlashX WiFi: Graphic News Plus affiliate menus and provided dashboard
     REQUIRE(commission_rates.status == "terminated");
     CHECK(commission_rates.output.value("action", "") == "graphic_commission_rates");
     CHECK(fixture.transport->callCount() == 0); // Affiliate APIs were not specified.
+}
+
+TEST_CASE("FlashX WiFi: Affiliate registration submits form details and dialer MSISDN",
+          "[examples][flashx-wifi][graphic-newsplus]") {
+    testing::Fixture fixture;
+    fixture.transport->jsonResponse(kAffiliateSubmitUrl, json::parse(R"({
+      "error": null,
+      "message": "Your application was submitted successfully. We'll review it and get back to you shortly",
+      "result": null,
+      "success": true,
+      "targetUrl": ""
+    })"));
+    auto vm = fixture.machine();
+    const auto blueprint = loadBlueprint();
+
+    auto first_name = enterAffiliateRegistration(*vm, blueprint);
+    REQUIRE(first_name.status == "awaiting_input");
+    REQUIRE(first_name.cursor == "graphic_affiliate_first_name_input");
+    CHECK(first_name.prompt["message"] == "Enter your first name:\n0. Back\n00. Main Menu");
+
+    auto last_name = vm->resumeSession(first_name.session_id, "Ann");
+    REQUIRE(last_name.status == "awaiting_input");
+    REQUIRE(last_name.cursor == "graphic_affiliate_last_name_input");
+    CHECK(last_name.prompt["message"] == "Enter your last name:\n0. Back\n00. Main Menu");
+
+    auto email = vm->resumeSession(last_name.session_id, "Addo");
+    REQUIRE(email.status == "awaiting_input");
+    REQUIRE(email.cursor == "graphic_affiliate_email_input");
+    CHECK(email.prompt["message"] == "Enter your email address:\n0. Back\n00. Main Menu");
+
+    const auto submitted = vm->resumeSession(email.session_id, "annaddo2020@gmail.com");
+    REQUIRE(submitted.status == "terminated");
+    CHECK(submitted.output.value("action", "") == "graphic_affiliate_register");
+    CHECK(submitted.output.value("success", false) == true);
+    CHECK(submitted.output.value("message", "") ==
+          "Your application was submitted successfully. We'll review it and get back to you shortly");
+    CHECK(submitted.output.value("phoneNo", "") == kDialerMsisdn);
+
+    const auto request = fixture.transport->lastRequest();
+    REQUIRE(request.has_value());
+    CHECK(request->method == "POST");
+    CHECK(request->url == "https://api.graphicnewsplus.com/api/v1/affiliate/submit-application");
+    CHECK(request->headers.value("Content-Type", "") == "application/json");
+    REQUIRE(request->body.has_value());
+    CHECK(request->body->value("firstName", "") == "Ann");
+    CHECK(request->body->value("lastName", "") == "Addo");
+    CHECK(request->body->value("email", "") == "annaddo2020@gmail.com");
+    CHECK(request->body->value("phoneNo", "") == kDialerMsisdn);
+}
+
+TEST_CASE("FlashX WiFi: Affiliate registration prompts support Back and Main Menu",
+          "[examples][flashx-wifi][graphic-newsplus]") {
+    testing::Fixture fixture;
+    auto vm = fixture.machine();
+    const auto blueprint = loadBlueprint();
+
+    auto first_name = enterAffiliateRegistration(*vm, blueprint);
+    const auto back_to_join = vm->resumeSession(first_name.session_id, "0");
+    REQUIRE(back_to_join.status == "awaiting_input");
+    CHECK(back_to_join.cursor == "graphic_affiliate_join_menu");
+    CHECK(back_to_join.prompt["message"] == kGraphicAffiliateJoinMenu);
+
+    auto first_name_again = enterAffiliateRegistration(*vm, blueprint);
+    auto last_name = vm->resumeSession(first_name_again.session_id, "Ann");
+    const auto back_to_first = vm->resumeSession(last_name.session_id, "0");
+    REQUIRE(back_to_first.status == "awaiting_input");
+    CHECK(back_to_first.cursor == "graphic_affiliate_first_name_input");
+
+    auto another_application = enterAffiliateRegistration(*vm, blueprint);
+    auto last = vm->resumeSession(another_application.session_id, "Ann");
+    auto email = vm->resumeSession(last.session_id, "Addo");
+    const auto home = vm->resumeSession(email.session_id, "00");
+    REQUIRE(home.status == "awaiting_input");
+    CHECK(home.cursor == "main_menu");
+    CHECK(home.prompt["message"] == kMainMenu);
 }
 
 TEST_CASE("FlashX WiFi: Buy Results Checker menu and WAEC exam summaries",
