@@ -156,10 +156,9 @@ namespace {
         "00. Main Menu";
     constexpr const char *kManageMenu =
         "Manage Account\n"
-        "1. Create Account\n"
-        "2. Change Username\n"
-        "3. Change PIN\n"
-        "4. Pending Payments\n"
+        "1. Change Username\n"
+        "2. Change PIN\n"
+        "3. Pending Payments\n"
         "0. Back\n"
         "00. Main Menu";
     constexpr const char *kPurchaseMenu =
@@ -723,10 +722,9 @@ TEST_CASE("FlashX WiFi: Manage Account routes and placeholders",
     CHECK(back.prompt["message"] == kMainMenu);
 
     const std::vector<std::pair<std::string, std::string>> account_options = {
-        {"1", "Create Account is not configured yet."},
-        {"2", "Change Username is not configured yet."},
-        {"3", "Change PIN is not configured yet."},
-        {"4", "Pending Payments is not configured yet."},
+        {"1", "Change Username is not configured yet."},
+        {"2", "Change PIN is not configured yet."},
+        {"3", "Pending Payments is not configured yet."},
     };
     for (const auto &[choice, expected] : account_options) {
         auto run = vm->runBlueprint(blueprint, {{"msisdn", kDialerMsisdn}});
