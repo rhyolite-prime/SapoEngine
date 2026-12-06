@@ -500,10 +500,10 @@
       "await_input": true,
       "input_variable": "manage_account_choice",
       "prompt_config": {
-        "message": "Manage Account\n1. Create Account\n2. Change Username\n3. Change PIN\n4. Pending Payments\n0. Back\n00. Main Menu",
+        "message": "Manage Account\n1. Change Username\n2. Change PIN\n3. Pending Payments\n0. Back\n00. Main Menu",
         "interaction_type": "menu",
         "timeout": "2m",
-        "input_validation": "matches(input, '^(00|[0-4])$')"
+        "input_validation": "matches(input, '^(00|[0-3])$')"
       },
       "next": "route_manage_account"
     },
@@ -513,25 +513,13 @@
       "label": "Route Manage Account Selection",
       "expression": "$manage_account_choice",
       "cases": {
-        "1": "create_account_stub",
-        "2": "change_username_stub",
-        "3": "change_pin_stub",
-        "4": "pending_payments_stub",
+        "1": "change_username_stub",
+        "2": "change_pin_stub",
+        "3": "pending_payments_stub",
         "0": "main_menu",
         "00": "main_menu"
       },
       "default": "manage_account_menu"
-    },
-    {
-      "id": "create_account_stub",
-      "type": "terminate",
-      "label": "Create Account Placeholder",
-      "status": "success",
-      "output": {
-        "action": "create_account",
-        "success": false,
-        "message": "Create Account is not configured yet. Account API and flow details are pending."
-      }
     },
     {
       "id": "change_username_stub",
